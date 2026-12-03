@@ -41,7 +41,10 @@ class RankingPriorizacaoService
         $consultaPendenciasGeral = $this->consultaPendencias($tipo, $semPrioridade);
 
         $resultado = [
-            'pendencias' => $pendencias->limit(self::LIMITE)->get(),
+            // Paginação própria por tabela (setas de navegação), mantendo os
+            // filtros das demais tabelas na URL.
+            'pendencias' => $pendencias->paginate(self::LIMITE, ['*'], 'p_pagina')
+                ->withQueryString()->fragment('pendencias'),
             'totalPendencias' => (clone $pendencias)->reorder()->count(),
             'pendenciasPorPrioridade' => [],
             'pendenciasEquipamentosPorPrioridade' => [],
@@ -84,7 +87,8 @@ class RankingPriorizacaoService
             $resultado['diametros'] = $diametros
                 ->orderByRaw($this->menorDiametroSql() . ' ASC')
                 ->orderBy('t.codigo')->orderBy('c.codigo')->orderBy('e.numero')
-                ->limit(self::LIMITE)->get();
+                ->paginate(self::LIMITE, ['*'], 'd_pagina')
+                ->withQueryString()->fragment('diametros');
 
         }
 
@@ -98,7 +102,8 @@ class RankingPriorizacaoService
         $resultado['periodicidades'] = $periodicidades
             ->orderByDesc('r.periodicidade')
             ->orderBy('t.codigo')->orderBy('c.codigo')->orderBy('e.numero')
-            ->limit(self::LIMITE)->get();
+            ->paginate(self::LIMITE, ['*'], 'r_pagina')
+            ->withQueryString()->fragment('periodicidades');
 
         return $resultado;
     }

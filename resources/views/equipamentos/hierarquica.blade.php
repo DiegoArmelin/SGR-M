@@ -11,11 +11,15 @@
     .hierarchy-table th,.hierarchy-table td { padding:12px;border-bottom:1px solid #e2e8f0;vertical-align:top; }
     .hierarchy-table th { background:#f1f5f9; }
     .status-note { font-size:13px;color:#64748b; }
+    .hierarchy-nav { display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 16px; }
+    .hierarchy-nav-group { display:flex;gap:6px;flex-wrap:wrap; }
+    .hierarchy-nav .btn[aria-disabled="true"] { opacity:.45;pointer-events:none; }
     @media (max-width:720px) { .hierarchy-filters {grid-template-columns:1fr;} }
 </style>
 @endpush
 
 @section('content')
+@php $statusRotulos = ['estoque' => 'Em estoque', 'instalado' => 'Instalado', 'em_manutencao' => 'Em manutenção', 'inativo' => 'Inativo']; @endphp
 <main class="container">
     <section class="card">
         <h1 class="page-title">Consulta hierárquica de equipamentos</h1>
@@ -56,7 +60,7 @@
             </div>
             <div class="hierarchy-actions">
                 <button type="submit" class="btn-primary">Consultar</button>
-                <a href="{{ route('equipamentos.hierarquica') }}" style="margin-left:12px;">Limpar seleção</a>
+                <a class="btn btn-ghost" href="{{ route('equipamentos.hierarquica') }}">Limpar seleção</a>
             </div>
         </form>
 
@@ -68,15 +72,43 @@
         @elseif(!$carroId)
             <p class="status-note">Agora selecione um dos carros do trem {{ $tremSelecionado->codigo }}.</p>
         @else
-            @if(session('success'))<p role="status" style="color:#166534;">{{ session('success') }}</p>@endif
+            @if(session('success'))<div class="alert-success" role="status">{{ session('success') }}</div>@endif
             <div class="hierarchy-summary">
                 <strong>Frota {{ $frotaSelecionada->codigo }} → Trem {{ $tremSelecionado->codigo }} → Carro {{ $carroSelecionado->codigo }}</strong>
                 <span class="status-note"> | {{ $eixos->count() }} eixo(s) cadastrado(s)</span>
             </div>
 
+            {{-- Setas para percorrer carros do trem e trens da frota sem voltar aos seletores. --}}
+            @php
+                $urlTrem = fn ($item) => $item ? route('equipamentos.hierarquica', array_filter([
+                    'frota_id' => $frotaId, 'trem_id' => $item['trem']->id, 'carro_id' => $item['carro']?->id,
+                ])) : '#';
+                $urlCarro = fn ($carro) => $carro ? route('equipamentos.hierarquica', [
+                    'frota_id' => $frotaId, 'trem_id' => $tremId, 'carro_id' => $carro->id,
+                ]) : '#';
+            @endphp
+            <nav class="hierarchy-nav" aria-label="Navegação entre carros e trens">
+                <div class="hierarchy-nav-group">
+                    <a class="btn btn-secondary btn-sm" href="{{ $urlTrem($navegacao['tremAnterior']) }}" @if(!$navegacao['tremAnterior']) aria-disabled="true" @endif>
+                        « Trem {{ $navegacao['tremAnterior']['trem']->codigo ?? 'anterior' }}
+                    </a>
+                    <a class="btn btn-secondary btn-sm" href="{{ $urlCarro($navegacao['carroAnterior']) }}" @if(!$navegacao['carroAnterior']) aria-disabled="true" @endif>
+                        ‹ Carro {{ $navegacao['carroAnterior']->codigo ?? 'anterior' }}
+                    </a>
+                </div>
+                <div class="hierarchy-nav-group">
+                    <a class="btn btn-secondary btn-sm" href="{{ $urlCarro($navegacao['carroProximo']) }}" @if(!$navegacao['carroProximo']) aria-disabled="true" @endif>
+                        Carro {{ $navegacao['carroProximo']->codigo ?? 'seguinte' }} ›
+                    </a>
+                    <a class="btn btn-secondary btn-sm" href="{{ $urlTrem($navegacao['tremProximo']) }}" @if(!$navegacao['tremProximo']) aria-disabled="true" @endif>
+                        Trem {{ $navegacao['tremProximo']['trem']->codigo ?? 'seguinte' }} »
+                    </a>
+                </div>
+            </nav>
+
             {{-- Cada eixo possui no máximo uma instalação ativa de cada tipo,
                  regra garantida também pelos índices únicos no banco. --}}
-            <div style="overflow-x:auto;">
+            <div class="table-wrap">
                 <table class="hierarchy-table">
                     <thead>
                         <tr>
@@ -99,7 +131,7 @@
                                 <td><strong>Eixo {{ $eixo->numero }}</strong></td>
                                 <td>
                                     {{ $rodeiro?->numero_serie ?? 'Sem rodeiro instalado' }}
-                                    @if($rodeiro)<div class="status-note">Status: {{ $rodeiro->status }}</div>@endif
+                                    @if($rodeiro)<div class="status-note">Status: {{ $statusRotulos[$rodeiro->status] ?? $rodeiro->status }}</div>@endif
                                 </td>
                                 <td>
                                     {{ $rodeiro?->diametro_lr !== null ? number_format((float)$rodeiro->diametro_lr, 2, ',', '.') : '—' }}
@@ -109,14 +141,16 @@
                                 <td>{{ $rodeiro?->periodicidade !== null ? number_format((float)$rodeiro->periodicidade, 2, ',', '.') : '—' }}</td>
                                 <td>
                                     {{ $motor?->numero_serie ?? 'Sem motor instalado' }}
-                                    @if($motor)<div class="status-note">Status: {{ $motor->status }}</div>@endif
+                                    @if($motor)<div class="status-note">Status: {{ $statusRotulos[$motor->status] ?? $motor->status }}</div>@endif
                                 </td>
                                 <td>
-                                    <a href="{{ route('equipamentos.historico', $eixo) }}">Histórico</a>
-                                    @if(auth()->user()->temPerfil('administrador', 'tecnico'))
-                                        <div><a href="{{ route('equipamentos.movimentacao.create', ['eixo' => $eixo, 'tipo' => 'rodeiro']) }}">Trocar rodeiro</a></div>
-                                        <div><a href="{{ route('equipamentos.movimentacao.create', ['eixo' => $eixo, 'tipo' => 'motor']) }}">Trocar motor</a></div>
-                                    @endif
+                                    <div class="table-actions">
+                                        <a class="btn btn-ghost btn-sm" href="{{ route('equipamentos.historico', $eixo) }}">Histórico</a>
+                                        @if(auth()->user()->temPerfil('administrador', 'tecnico'))
+                                            <a class="btn btn-secondary btn-sm" href="{{ route('equipamentos.movimentacao.create', ['eixo' => $eixo, 'tipo' => 'rodeiro']) }}">Trocar rodeiro</a>
+                                            <a class="btn btn-secondary btn-sm" href="{{ route('equipamentos.movimentacao.create', ['eixo' => $eixo, 'tipo' => 'motor']) }}">Trocar motor</a>
+                                        @endif
+                                    </div>
                                 </td>
                             </tr>
                         @empty

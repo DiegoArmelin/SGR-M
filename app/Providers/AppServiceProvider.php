@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use Illuminate\Pagination\Paginator;
 use Illuminate\Support\ServiceProvider;
 
 class AppServiceProvider extends ServiceProvider
@@ -19,6 +20,9 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
-        //
+        // As telas não carregam o Tailwind: a paginação usa um template próprio,
+        // estilizado no layout, com setas de navegação entre as páginas.
+        Paginator::defaultView('partials.paginacao');
+        Paginator::defaultSimpleView('partials.paginacao');
     }
 }

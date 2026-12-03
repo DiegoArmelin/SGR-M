@@ -2,32 +2,51 @@
     $maxMes = max(1, ...array_map(fn ($mes) => max($mes['rodeiro'], $mes['motor']), $dados['meses']));
     $maxFrota = max(1, ...array_map(fn ($v) => $v['rodeiro']+$v['motor'], array_values($dados['frotas'] ?: [['rodeiro'=>0,'motor'=>0]])));
     $cores = ['#2563eb','#ea580c','#16a34a','#7c3aed','#dc2626','#0891b2','#ca8a04','#64748b','#be185d','#0f766e'];
+    $tiposGrafico = $dados['tipos'] ?? ['rodeiro', 'motor'];
+    $anual = ($dados['agrupamento'] ?? 'mes') === 'ano';
+    $periodoInicio = \Carbon\Carbon::parse($dados['periodo_grafico'][0]);
+    $periodoFim = \Carbon\Carbon::parse($dados['periodo_grafico'][1]);
+    $tituloPeriodo = !($dados['periodo_filtrado'] ?? false)
+        ? 'últimos seis meses'
+        : $periodoInicio->format('m/Y') . ' a ' . $periodoFim->format('m/Y');
+    $densa = count($dados['meses']) > 12;
 @endphp
 
 <section class="hg-section">
-    <h2>Substituições mensais — últimos seis meses</h2>
-    <p class="hg-muted">Agrupamento pela data de retirada; filtros de data, frota e motivo são aplicados em conjunto.</p>
-    <div class="hg-legend"><span><b class="hg-dot" style="background:#2563eb"></b> Rodeiros</span><span><b class="hg-dot" style="background:#ea580c"></b> Motores</span></div>
-    <div class="hg-bars" role="img" aria-label="Gráfico de barras de substituições de rodeiros e motores por mês">
+    <h2>Substituições {{ $anual ? 'anuais' : 'mensais' }} — {{ $tituloPeriodo }}</h2>
+    <p class="hg-muted">
+        Agrupamento pela data de retirada{{ $anual ? ', por ano (período superior a 24 meses)' : '' }}; todos os filtros são aplicados em conjunto.
+        @unless($dados['periodo_filtrado'] ?? false) Informe uma data inicial e/ou final para alterar o período do gráfico. @endunless
+    </p>
+    <div class="hg-legend">
+        @if(in_array('rodeiro', $tiposGrafico))<span><b class="hg-dot" style="background:#2563eb"></b> Rodeiros</span>@endif
+        @if(in_array('motor', $tiposGrafico))<span><b class="hg-dot" style="background:#ea580c"></b> Motores</span>@endif
+    </div>
+    <div class="hg-bars {{ $densa ? 'hg-bars-densa' : '' }}" role="img" aria-label="Gráfico de barras de substituições por {{ $anual ? 'ano' : 'mês' }}">
         @foreach($dados['meses'] as $mes)
             <div class="hg-bar-group">
                 <div class="hg-bar-columns">
-                    <div class="hg-bar hg-rod" style="height:{{ round(100*$mes['rodeiro']/$maxMes,1) }}%" title="{{ $mes['rodeiro'] }} rodeiros — {{ $mes['rotulo'] }}"></div>
-                    <div class="hg-bar hg-mot" style="height:{{ round(100*$mes['motor']/$maxMes,1) }}%" title="{{ $mes['motor'] }} motores — {{ $mes['rotulo'] }}"></div>
+                    @if(in_array('rodeiro', $tiposGrafico))
+                        <div class="hg-bar hg-rod" style="height:{{ round(100*$mes['rodeiro']/$maxMes,1) }}%" title="{{ $mes['rodeiro'] }} rodeiros — {{ $mes['rotulo'] }}"></div>
+                    @endif
+                    @if(in_array('motor', $tiposGrafico))
+                        <div class="hg-bar hg-mot" style="height:{{ round(100*$mes['motor']/$maxMes,1) }}%" title="{{ $mes['motor'] }} motores — {{ $mes['rotulo'] }}"></div>
+                    @endif
                 </div>
                 <div class="hg-bar-label">{{ $mes['rotulo'] }}</div>
-                <div class="hg-muted">{{ $mes['rodeiro'] }} / {{ $mes['motor'] }}</div>
+                <div class="hg-muted">{{ count($tiposGrafico) === 2 ? $mes['rodeiro'] . ' / ' . $mes['motor'] : $mes[$tiposGrafico[0]] }}</div>
             </div>
         @endforeach
     </div>
-    <p class="hg-muted">Rodeiros / motores, respectivamente. Meses sem ocorrências permanecem visíveis.</p>
+    <p class="hg-muted">@if(count($tiposGrafico) === 2) Rodeiros / motores, respectivamente. @endif {{ $anual ? 'Anos' : 'Meses' }} sem ocorrências permanecem visíveis.</p>
 </section>
 
 <section class="hg-section">
-    <h2>Motivos das substituições — Rodeiros e Motores</h2>
+    <h2>Motivos das substituições — {{ count($tiposGrafico) === 2 ? 'Rodeiros e Motores' : ($tiposGrafico[0] === 'rodeiro' ? 'Rodeiros' : 'Motores') }}</h2>
     <p class="hg-muted">Distribuição individual por tipo, respeitando os filtros aplicados. Um motivo selecionado de rodeiro pode deixar a rosca de motores sem registros.</p>
-    <div class="hg-donuts-two">
+    <div class="hg-donuts-two" @if(count($tiposGrafico) === 1) style="grid-template-columns:minmax(0,560px)" @endif>
         @foreach(['rodeiro'=>'Rodeiros','motor'=>'Motores'] as $tipo=>$titulo)
+            @continue(!in_array($tipo, $tiposGrafico))
             @php
                 $motivosTipo = $dados['motivos'][$tipo] ?? [];
                 $totalTipo = array_sum($motivosTipo);
@@ -79,14 +98,18 @@
             <div class="hg-frota-row">
                 <strong>Frota {{ $codigo }}</strong>
                 <div class="hg-frota-tracks">
+                    @if(in_array('rodeiro', $tiposGrafico))
                     <div class="hg-track-row">
                         <small>Rodeiros · {{ $quantidades['rodeiro'] }}</small>
                         <div class="hg-track"><div style="width:{{ round(100*$quantidades['rodeiro']/$maxFrota,1) }}%;background:#2563eb"></div></div>
                     </div>
+                    @endif
+                    @if(in_array('motor', $tiposGrafico))
                     <div class="hg-track-row">
                         <small>Motores · {{ $quantidades['motor'] }}</small>
                         <div class="hg-track"><div style="width:{{ round(100*$quantidades['motor']/$maxFrota,1) }}%;background:#ea580c"></div></div>
                     </div>
+                    @endif
                 </div>
             </div>
         @empty

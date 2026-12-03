@@ -12,6 +12,7 @@ use App\Models\MotivoRetirada;
 use App\Models\Trem;
 use App\Models\PendenciaEquipamento;
 use App\Models\Rodeiro;
+use App\Models\User;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -31,7 +32,19 @@ class PendenciaEquipamentoController extends Controller
         $filtros = $request->validate([
             'situacao' => ['nullable', Rule::in(['aberta', 'resolvida'])],
             'tipo' => ['nullable', Rule::in(['rodeiro', 'motor'])],
+            'prioridade' => ['nullable', Rule::in(['critica', 'alta', 'media', 'baixa'])],
+            'frota' => ['nullable', 'string', Rule::exists('frotas', 'codigo')],
+            'trem' => ['nullable', 'string', Rule::exists('trens', 'codigo')],
+            'carro' => ['nullable', 'string', Rule::exists('carros', 'codigo')],
+            'motivo_id' => ['nullable', 'integer', Rule::exists('motivos_retirada', 'id')],
+            'serie' => ['nullable', 'string', 'max:50'],
+            'registrado_por' => ['nullable', 'integer', Rule::exists('users', 'id')],
+            'inicio' => ['nullable', 'date_format:Y-m-d'],
+            'fim' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:inicio'],
+            'por_pagina' => ['nullable', 'integer', Rule::in([10, 20, 50, 100])],
         ]);
+
+        $serie = trim($filtros['serie'] ?? '');
 
         $pendencias = PendenciaEquipamento::query()
             ->with(['rodeiro', 'motor', 'motivoRetirada', 'autor', 'eixo.carro.trem.frota',
@@ -42,12 +55,32 @@ class PendenciaEquipamentoController extends Controller
             ->when($filtros['situacao'] ?? null, fn ($q, $v) => $q->where('situacao', $v))
             ->when(($filtros['tipo'] ?? '') === 'rodeiro', fn ($q) => $q->whereNotNull('rodeiro_id'))
             ->when(($filtros['tipo'] ?? '') === 'motor', fn ($q) => $q->whereNotNull('motor_id'))
+            ->when($filtros['prioridade'] ?? null, fn ($q, $v) => $q->where('prioridade', $v))
+            ->when($filtros['motivo_id'] ?? null, fn ($q, $v) => $q->where('motivo_retirada_id', $v))
+            ->when($filtros['registrado_por'] ?? null, fn ($q, $v) => $q->where('registrado_por', $v))
+            // Localização pela posição em que a pendência foi registrada.
+            ->when($filtros['frota'] ?? null, fn ($q, $v) => $q->whereHas('eixo.carro.trem.frota', fn ($f) => $f->where('codigo', $v)))
+            ->when($filtros['trem'] ?? null, fn ($q, $v) => $q->whereHas('eixo.carro.trem', fn ($t) => $t->where('codigo', $v)))
+            ->when($filtros['carro'] ?? null, fn ($q, $v) => $q->whereHas('eixo.carro', fn ($c) => $c->where('codigo', $v)))
+            ->when($serie !== '', fn ($q) => $q->where(fn ($w) => $w
+                ->whereHas('rodeiro', fn ($r) => $r->where('numero_serie', 'like', '%' . $serie . '%'))
+                ->orWhereHas('motor', fn ($m) => $m->where('numero_serie', 'like', '%' . $serie . '%'))))
+            ->when($filtros['inicio'] ?? null, fn ($q, $v) => $q->whereDate('created_at', '>=', $v))
+            ->when($filtros['fim'] ?? null, fn ($q, $v) => $q->whereDate('created_at', '<=', $v))
             ->orderByRaw("CASE situacao WHEN 'aberta' THEN 0 ELSE 1 END")
             ->orderByRaw("CASE prioridade WHEN 'critica' THEN 1 WHEN 'alta' THEN 2 WHEN 'media' THEN 3 ELSE 4 END")
             ->orderByDesc('created_at')
-            ->paginate(20)->withQueryString();
+            ->paginate((int) ($filtros['por_pagina'] ?? 20))->withQueryString();
 
-        return view('pendencias.index', compact('pendencias', 'filtros'));
+        return view('pendencias.index', [
+            'pendencias' => $pendencias,
+            'filtros' => $filtros,
+            'frotas' => Frota::orderBy('codigo')->get(),
+            'trens' => Trem::with(['frota', 'carros' => fn ($q) => $q->orderBy('posicao')])->orderBy('codigo')->get(),
+            'motivos' => MotivoRetirada::orderBy('tipo_equipamento')->orderBy('descricao')->get(),
+            'autores' => User::whereIn('id', PendenciaEquipamento::query()->select('registrado_por')->distinct())
+                ->orderBy('name')->get(['id', 'name']),
+        ]);
     }
 
     /**
@@ -211,6 +244,78 @@ class PendenciaEquipamentoController extends Controller
 
         return redirect()->route('pendencias.index')
             ->with('success', 'Pendência registrada com sucesso.');
+    }
+
+    /**
+     * Formulário de edição. A posição e o equipamento são exibidos somente
+     * para leitura: alterá-los quebraria a rastreabilidade da ocorrência.
+     */
+    public function edit(PendenciaEquipamento $pendencia): View|RedirectResponse
+    {
+        if ($pendencia->situacao !== 'aberta') {
+            return redirect()->route('pendencias.index')
+                ->withErrors(['pendencia' => 'Somente pendências abertas podem ser editadas.']);
+        }
+
+        $pendencia->load(['rodeiro', 'motor', 'motivoRetirada', 'autor', 'eixo.carro.trem.frota']);
+
+        return view('pendencias.edit', [
+            'pendencia' => $pendencia,
+            'tipo' => $this->tipoPendencia($pendencia),
+            'motivos' => $this->motivosEditaveis($pendencia),
+        ]);
+    }
+
+    /** Atualiza motivo, prioridade e observações de uma pendência aberta. */
+    public function update(Request $request, PendenciaEquipamento $pendencia): RedirectResponse
+    {
+        if ($pendencia->situacao !== 'aberta') {
+            return redirect()->route('pendencias.index')
+                ->withErrors(['pendencia' => 'Somente pendências abertas podem ser editadas.']);
+        }
+
+        $dados = $request->validate([
+            'motivo_retirada_id' => ['required', 'integer'],
+            'prioridade' => ['required', Rule::in(['critica', 'alta', 'media', 'baixa'])],
+            'observacoes' => ['nullable', 'string', 'max:2000'],
+        ]);
+
+        // Aceita motivos ativos do mesmo tipo ou o motivo já gravado (mesmo que
+        // tenha sido desativado depois), sem permitir trocar para outro tipo.
+        $motivo = $this->motivosEditaveis($pendencia)->firstWhere('id', (int) $dados['motivo_retirada_id']);
+        if (!$motivo) {
+            throw ValidationException::withMessages([
+                'motivo_retirada_id' => 'Selecione um motivo ativo do tipo de equipamento correto.',
+            ]);
+        }
+
+        $pendencia->update([
+            'motivo_retirada_id' => $motivo->id,
+            'descricao' => $motivo->descricao,
+            'prioridade' => $dados['prioridade'],
+            'observacoes' => $dados['observacoes'] ?? null,
+        ]);
+
+        // Volta à listagem com os mesmos filtros, aceitando apenas URLs da própria listagem.
+        $retorno = (string) $request->input('retorno', '');
+        $destino = str_starts_with($retorno, route('pendencias.index')) ? $retorno : route('pendencias.index');
+
+        return redirect()->to($destino)->with('success', 'Pendência atualizada com sucesso.');
+    }
+
+    private function tipoPendencia(PendenciaEquipamento $pendencia): string
+    {
+        return $pendencia->rodeiro_id !== null ? 'rodeiro' : 'motor';
+    }
+
+    private function motivosEditaveis(PendenciaEquipamento $pendencia)
+    {
+        return MotivoRetirada::query()
+            ->where('tipo_equipamento', $this->tipoPendencia($pendencia))
+            ->where(fn ($q) => $q->where('ativo', true)
+                ->when($pendencia->motivo_retirada_id, fn ($w, $id) => $w->orWhere('id', $id)))
+            ->orderBy('descricao')
+            ->get();
     }
 
 }

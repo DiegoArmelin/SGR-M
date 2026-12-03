@@ -12,9 +12,21 @@ use Illuminate\Support\Facades\DB;
  */
 class DashboardGerencialService
 {
-    /** @return array<string, mixed> */
-    public function consultar(?string $frota, ?string $inicio, ?string $fim): array
+    /**
+     * @param array{frota?:?string,trem?:?string,carro?:?string,inicio?:?string,fim?:?string} $filtros
+     * @return array<string, mixed>
+     */
+    public function consultar(array $filtros): array
     {
+        // Localização aplicada a todos os indicadores (frota, trem e carro).
+        $frota = array_filter([
+            'frota' => $filtros['frota'] ?? null,
+            'trem' => $filtros['trem'] ?? null,
+            'carro' => $filtros['carro'] ?? null,
+        ]);
+        $inicio = $filtros['inicio'] ?? null;
+        $fim = $filtros['fim'] ?? null;
+
         $instalados = [];
         $periodicidade = [];
 
@@ -74,12 +86,18 @@ class DashboardGerencialService
             'anterior' => [$anteriorInicio, $anteriorFim],
         ] as $janela => [$inicioPeriodo, $fimPeriodo]) {
             $base = DB::table('pendencias_equipamentos as p');
+            // Tipo de equipamento também restringe a tendência de pendências.
+            if (($filtros['tipo'] ?? null) === 'rodeiro') {
+                $base->whereNotNull('p.rodeiro_id');
+            } elseif (($filtros['tipo'] ?? null) === 'motor') {
+                $base->whereNotNull('p.motor_id');
+            }
             if ($frota) {
                 $base->join('eixos as e', 'e.id', '=', 'p.eixo_id')
                     ->join('carros as c', 'c.id', '=', 'e.carro_id')
                     ->join('trens as t', 't.id', '=', 'c.trem_id')
-                    ->join('frotas as f', 'f.id', '=', 't.frota_id')
-                    ->where('f.codigo', $frota);
+                    ->join('frotas as f', 'f.id', '=', 't.frota_id');
+                $this->filtrarLocal($base, $frota);
             }
             $tendencia[$janela] = [
                 'abertas' => (clone $base)->whereBetween('p.created_at', [$inicioPeriodo, $fimPeriodo])->count(),
@@ -104,12 +122,21 @@ class DashboardGerencialService
         );
     }
 
-    private function instalacoesAtivas(string $tipo, ?string $frota): Builder
+    /** @param array<string,string> $local */
+    private function filtrarLocal(Builder $consulta, array $local): Builder
+    {
+        return $consulta
+            ->when($local['frota'] ?? null, fn ($q, $v) => $q->where('f.codigo', $v))
+            ->when($local['trem'] ?? null, fn ($q, $v) => $q->where('t.codigo', $v))
+            ->when($local['carro'] ?? null, fn ($q, $v) => $q->where('c.codigo', $v));
+    }
+
+    private function instalacoesAtivas(string $tipo, array $frota): Builder
     {
         return $this->baseInstalacoes($tipo, $frota)->whereNull('i.data_retirada');
     }
 
-    private function instalacoesHistoricas(string $tipo, ?string $frota): Builder
+    private function instalacoesHistoricas(string $tipo, array $frota): Builder
     {
         return $this->baseInstalacoes($tipo, $frota)->whereNotNull('i.data_retirada');
     }
@@ -118,23 +145,22 @@ class DashboardGerencialService
      * Reaproveita hierarquia para rodeiros e motores, impedindo contagem
      * por status textual sem instalação física correspondente.
      */
-    private function baseInstalacoes(string $tipo, ?string $frota): Builder
+    private function baseInstalacoes(string $tipo, array $frota): Builder
     {
         $rodeiro = $tipo === 'rodeiro';
         $tabela = $rodeiro ? 'instalacoes_rodeiros' : 'instalacoes_motores';
         $equipamentos = $rodeiro ? 'rodeiros' : 'motores';
         $fk = $rodeiro ? 'rodeiro_id' : 'motor_id';
 
-        return DB::table($tabela . ' as i')
+        return $this->filtrarLocal(DB::table($tabela . ' as i')
             ->join($equipamentos . ' as eq', 'eq.id', '=', 'i.' . $fk)
             ->join('eixos as e', 'e.id', '=', 'i.eixo_id')
             ->join('carros as c', 'c.id', '=', 'e.carro_id')
             ->join('trens as t', 't.id', '=', 'c.trem_id')
-            ->join('frotas as f', 'f.id', '=', 't.frota_id')
-            ->when($frota, fn ($q) => $q->where('f.codigo', $frota));
+            ->join('frotas as f', 'f.id', '=', 't.frota_id'), $frota);
     }
 
-    private function pendenciasAtivas(string $tipo, ?string $frota): Builder
+    private function pendenciasAtivas(string $tipo, array $frota): Builder
     {
         $fk = $tipo === 'rodeiro' ? 'rodeiro_id' : 'motor_id';
 

@@ -70,7 +70,7 @@
                 </div>
             </div>
             <button type="submit" class="btn-primary">Consultar posição</button>
-            <a href="{{ route('pendencias.create') }}" style="margin-left:12px">Limpar</a>
+            <a class="btn btn-ghost" href="{{ route('pendencias.create') }}">Limpar</a>
         </form>
 
         @if($eixoSelecionado)
@@ -125,7 +125,7 @@
                         </select>
                     </div>
                     <button class="btn-primary" type="submit">Registrar pendência</button>
-                    <a href="{{ route('pendencias.index') }}" style="margin-left:12px">Cancelar</a>
+                    <a class="btn btn-secondary" href="{{ route('pendencias.index') }}">Cancelar</a>
                 </form>
             @endif
         @else

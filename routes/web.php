@@ -4,6 +4,7 @@ use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\ConsultaEquipamentosController;
 use App\Http\Controllers\ConsultaHierarquicaController;
+use App\Http\Controllers\EquipamentoController;
 use App\Http\Controllers\FrotaController;
 use App\Http\Controllers\TremController;
 use App\Http\Controllers\MovimentacaoEquipamentoController;
@@ -109,6 +110,11 @@ Route::middleware('auth')->group(function () {
         Route::get('/pendencias', [PendenciaEquipamentoController::class, 'index'])->name('pendencias.index');
         Route::get('/pendencias/criar', [PendenciaEquipamentoController::class, 'create'])->name('pendencias.create');
         Route::post('/pendencias', [PendenciaEquipamentoController::class, 'store'])->name('pendencias.store');
+        // Edição de motivo, prioridade e observações de pendências abertas.
+        Route::get('/pendencias/{pendencia}/editar', [PendenciaEquipamentoController::class, 'edit'])
+            ->whereNumber('pendencia')->name('pendencias.edit');
+        Route::put('/pendencias/{pendencia}', [PendenciaEquipamentoController::class, 'update'])
+            ->whereNumber('pendencia')->name('pendencias.update');
     });
 
     // Consulta de frotas e trens: todos os perfis autenticados.
@@ -135,6 +141,13 @@ Route::middleware('auth')->group(function () {
         Route::get('/frotas/{frota}/editar', [FrotaController::class, 'edit'])->name('frotas.edit');
         Route::put('/frotas/{frota}', [FrotaController::class, 'update'])->name('frotas.update');
         Route::delete('/frotas/{frota}', [FrotaController::class, 'destroy'])->name('frotas.destroy');
+        // Equipamentos: cadastro e atualização de rodeiros e motores.
+        Route::get('/equipamentos/criar', [EquipamentoController::class, 'create'])->name('equipamentos.create');
+        Route::post('/equipamentos', [EquipamentoController::class, 'store'])->name('equipamentos.store');
+        Route::get('/equipamentos/{tipo}/{id}/editar', [EquipamentoController::class, 'edit'])
+            ->whereIn('tipo', ['rodeiro', 'motor'])->whereNumber('id')->name('equipamentos.edit');
+        Route::put('/equipamentos/{tipo}/{id}', [EquipamentoController::class, 'update'])
+            ->whereIn('tipo', ['rodeiro', 'motor'])->whereNumber('id')->name('equipamentos.update');
         Route::get('/trens/criar', [TremController::class, 'create'])->name('trens.create');
         Route::post('/trens', [TremController::class, 'store'])->name('trens.store');
         Route::get('/trens/{trem}/editar', [TremController::class, 'edit'])->name('trens.edit');

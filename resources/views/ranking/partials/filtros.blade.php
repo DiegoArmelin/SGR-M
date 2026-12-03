@@ -1,6 +1,15 @@
 {{-- Filtros específicos de cada tabela: p_ (pendências), d_ (diâmetros), r_ (periodicidade). --}}
-<form method="GET" action="{{ route('ranking.index') }}" class="rank-filters" data-prefix="{{ $prefixo }}">
+@php
+    // Mantém os filtros e páginas das outras tabelas ao filtrar esta; os
+    // campos e a página desta tabela são substituídos pelo formulário.
+    $proprios = [$prefixo.'_frota', $prefixo.'_trem', $prefixo.'_carro', $prefixo.'_prioridade', $prefixo.'_pagina', 'tipo'];
+    $outros = collect(request()->query())->except($proprios)->filter(fn ($v) => is_scalar($v) && $v !== '');
+@endphp
+<form method="GET" action="{{ route('ranking.index') }}#{{ ['p' => 'pendencias', 'd' => 'diametros', 'r' => 'periodicidades'][$prefixo] }}" class="rank-filters" data-prefix="{{ $prefixo }}">
     <input type="hidden" name="tipo" value="{{ $tipo }}">
+    @foreach($outros as $nome => $valor)
+        <input type="hidden" name="{{ $nome }}" value="{{ $valor }}">
+    @endforeach
     <div>
         <label class="form-label" for="{{ $prefixo }}_frota">Frota</label>
         <select class="form-control rank-frota" name="{{ $prefixo }}_frota" id="{{ $prefixo }}_frota">
@@ -44,6 +53,6 @@
     @endif
     <div class="rank-filter-actions">
         <button class="btn-primary" type="submit">Filtrar</button>
-        <a href="{{ route('ranking.index', ['tipo' => $tipo]) }}">Limpar</a>
+        <a class="btn btn-ghost" href="{{ route('ranking.index', array_merge(['tipo' => $tipo], $outros->all())) }}#{{ ['p' => 'pendencias', 'd' => 'diametros', 'r' => 'periodicidades'][$prefixo] }}">Limpar</a>
     </div>
 </form>
