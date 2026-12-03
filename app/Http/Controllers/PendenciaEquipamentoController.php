@@ -119,6 +119,8 @@ class PendenciaEquipamentoController extends Controller
         $eixos = collect();
         $eixoSelecionado = null;
         $equipamentoInstalado = null;
+        $pendenciasExistentes = collect();
+        $dataInstalacaoEquipamento = null;
 
         if ($tremId) {
             abort_unless($trens->contains('id', $tremId), 404);
@@ -142,6 +144,24 @@ class PendenciaEquipamentoController extends Controller
             $instalacao = $instalacaoModel::where('eixo_id', $eixoId)
                 ->whereNull('data_retirada')->with($relacao)->first();
             $equipamentoInstalado = $instalacao?->{$relacao};
+            $dataInstalacaoEquipamento = $instalacao?->data_instalacao;
+
+            // Exibe somente ocorrências abertas do equipamento atualmente
+            // instalado na posição e do tipo selecionado. Históricos de peças
+            // retiradas ou pendências de outro tipo não aparecem neste quadro.
+            if ($equipamentoInstalado) {
+                $chave = $tipo === 'rodeiro' ? 'rodeiro_id' : 'motor_id';
+
+                $pendenciasExistentes = PendenciaEquipamento::query()
+                    ->where('eixo_id', $eixoSelecionado->id)
+                    ->where($chave, $equipamentoInstalado->id)
+                    ->where('situacao', 'aberta')
+                    ->with('motivoRetirada')
+                    ->orderByRaw("CASE prioridade WHEN 'critica' THEN 1 WHEN 'alta' THEN 2 WHEN 'media' THEN 3 WHEN 'baixa' THEN 4 ELSE 5 END")
+                    ->orderByDesc('created_at')
+                    ->orderByDesc('id')
+                    ->get();
+            }
         }
 
         // Reutiliza o catálogo de defeitos e motivos, limitado ao tipo e a ativos.
@@ -154,7 +174,7 @@ class PendenciaEquipamentoController extends Controller
         return view('pendencias.create', compact(
             'frotas', 'trens', 'carros', 'eixos', 'eixoSelecionado',
             'equipamentoInstalado', 'frotaId', 'tremId', 'carroId', 'eixoId', 'tipo',
-            'motivos'
+            'motivos', 'pendenciasExistentes', 'dataInstalacaoEquipamento'
         ));
     }
 
