@@ -30,7 +30,7 @@
                         </option>
                     @endforeach
                 </select>
-                <small>{{ $equipamentosEstoque->count() }} equipamento(s) com status <strong>estoque</strong>.</small>
+                <small class="form-hint">{{ $equipamentosEstoque->count() }} equipamento(s) com status <strong>estoque</strong>.</small>
             </div>
             {{-- Alternativa: permite digitação manual. Se preenchido, este campo
                  prevalece sobre a seleção feita na lista. A disponibilidade é
@@ -40,7 +40,7 @@
                 <input class="form-control" id="numero_serie_entrada" name="numero_serie_entrada"
                        value="{{ old('numero_serie_entrada') }}" maxlength="50"
                        placeholder="Ex.: RD-SIM-0123456">
-                <small>Informe a série manualmente somente se preferir não utilizar a lista. É necessário preencher ao menos uma das duas opções.</small>
+                <small class="form-hint">Informe a série manualmente somente se preferir não utilizar a lista. É necessário preencher ao menos uma das duas opções.</small>
             </div>
             <div class="form-group">
                 <label class="form-label" for="data_movimentacao">Data da substituição *</label>
@@ -63,10 +63,12 @@
             <button class="btn-primary" type="submit" onclick="return confirm('Confirmar substituição? Esta operação alterará o histórico e os status dos equipamentos.');">Confirmar substituição</button>
         </form>
     @endif
+    <div class="form-actions" style="margin-top:16px">
     @if($origemPendencias)
-        <p><a href="{{ route('pendencias.index') }}">Voltar às pendências</a></p>
+        <a class="btn btn-secondary" href="{{ route('pendencias.index') }}">‹ Voltar às pendências</a>
     @else
-    <p><a href="{{ route('equipamentos.hierarquica', ['frota_id' => $eixo->carro->trem->frota_id, 'trem_id' => $eixo->carro->trem_id, 'carro_id' => $eixo->carro_id ]) }}">Voltar à consulta hierárquica</a></p>
+        <a class="btn btn-secondary" href="{{ route('equipamentos.hierarquica', ['frota_id' => $eixo->carro->trem->frota_id, 'trem_id' => $eixo->carro->trem_id, 'carro_id' => $eixo->carro_id ]) }}">‹ Voltar à consulta hierárquica</a>
     @endif
+    </div>
 </section></main>
 @endsection

@@ -32,11 +32,11 @@
         <div class="form-group">
             {{-- Garante envio de 0 quando a opção de atividade não está marcada. --}}
             <input type="hidden" name="ativo" value="0">
-            <label><input type="checkbox" name="ativo" value="1" @checked(old('ativo', $trem->exists ? $trem->ativo : true))> Trem ativo</label>
+            <label class="form-check"><input type="checkbox" name="ativo" value="1" @checked(old('ativo', $trem->exists ? $trem->ativo : true))> Trem ativo</label>
             @error('ativo')<p class="field-error">{{ $message }}</p>@enderror
         </div>
-        <button type="submit" class="btn-primary">Salvar</button>
-        <a href="{{ route('trens.index') }}" style="margin-left:12px">Cancelar</a>
+        <div class="form-actions"><button class="btn-primary" type="submit">Salvar</button>
+        <a class="btn btn-secondary" href="{{ route('trens.index') }}">Cancelar</a></div>
     </form>
 </div></main>
 @endsection

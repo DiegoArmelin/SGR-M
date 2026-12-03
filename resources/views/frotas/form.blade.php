@@ -21,11 +21,11 @@
         <div class="form-group">
             {{-- Campo oculto envia 0 quando o checkbox estiver desmarcado. --}}
             <input type="hidden" name="ativa" value="0">
-            <label><input type="checkbox" name="ativa" value="1" @checked(old('ativa', $frota->exists ? $frota->ativa : true))> Frota ativa</label>
+            <label class="form-check"><input type="checkbox" name="ativa" value="1" @checked(old('ativa', $frota->exists ? $frota->ativa : true))> Frota ativa</label>
             @error('ativa')<p class="field-error">{{ $message }}</p>@enderror
         </div>
-        <button class="btn-primary" type="submit">Salvar</button>
-        <a href="{{ route('frotas.index') }}" style="margin-left:12px">Cancelar</a>
+        <div class="form-actions"><button class="btn-primary" type="submit">Salvar</button>
+        <a class="btn btn-secondary" href="{{ route('frotas.index') }}">Cancelar</a></div>
     </form>
 </div></main>
 @endsection

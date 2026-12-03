@@ -29,8 +29,11 @@
         <p>Relatório gerado em {{ now()->format('d/m/Y H:i') }} — dados do sistema</p>
         <p class="pdf-note">A base de demonstração pode conter registros fictícios identificados por HIST. Este relatório não comprova eventos operacionais reais.</p>
         <p>
-            Período: {{ $filtros['inicio'] ?? 'Início do histórico' }} a {{ $filtros['fim'] ?? 'Data atual' }}
+            Período: {{ \Carbon\Carbon::parse($filtros['inicio'] ?? $dados['periodo_grafico'][0])->format('d/m/Y') }} a {{ isset($filtros['fim']) ? \Carbon\Carbon::parse($filtros['fim'])->format('d/m/Y') : 'data atual' }}{{ ($dados['periodo_filtrado'] ?? false) ? '' : ' (últimos 6 meses)' }}
             · Frota: {{ $filtros['frota'] ?? 'Todas' }}
+            · Trem: {{ $filtros['trem'] ?? 'Todos' }}
+            · Carro: {{ $filtros['carro'] ?? 'Todos' }}
+            · Tipo: {{ isset($filtros['tipo']) ? ($filtros['tipo'] === 'rodeiro' ? 'Rodeiros' : 'Motores') : 'Rodeiros e motores' }}
             · Motivo: {{ $motivo ?? 'Todos' }}
         </p>
     </div>
@@ -40,6 +43,6 @@
         <div class="pdf-metric">Motores<strong>{{ $dados['totais']['motor'] }}</strong></div>
     </div>
     @include('dashboard-gerencial.partials.historico-graficos')
-    <p class="hg-muted">Mês do gráfico: {{ $dados['periodo_grafico'][0] }} a {{ $dados['periodo_grafico'][1] }}. Os totais podem abranger um intervalo mais amplo.</p>
+    <p class="hg-muted">Período do gráfico: {{ \Carbon\Carbon::parse($dados['periodo_grafico'][0])->format('d/m/Y') }} a {{ \Carbon\Carbon::parse($dados['periodo_grafico'][1])->format('d/m/Y') }}.</p>
 </body>
 </html>

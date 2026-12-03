@@ -79,10 +79,32 @@ class ConsultaHierarquicaController extends Controller
                 ->get();
         }
 
+        // Setas de navegação: carro anterior/próximo no mesmo trem e trem
+        // anterior/próximo na mesma frota (mantendo a posição do carro).
+        $navegacao = ['carroAnterior' => null, 'carroProximo' => null, 'tremAnterior' => null, 'tremProximo' => null];
+
+        if ($carroSelecionado) {
+            $indiceCarro = $carros->search(fn ($c) => $c->id === $carroSelecionado->id);
+            $navegacao['carroAnterior'] = $indiceCarro > 0 ? $carros->get($indiceCarro - 1) : null;
+            $navegacao['carroProximo'] = $carros->get($indiceCarro + 1);
+        }
+
+        if ($tremSelecionado) {
+            $indiceTrem = $trens->search(fn ($t) => $t->id === $tremSelecionado->id);
+            foreach (['tremAnterior' => $indiceTrem - 1, 'tremProximo' => $indiceTrem + 1] as $chave => $indice) {
+                $trem = $indice >= 0 ? $trens->get($indice) : null;
+                if ($trem) {
+                    $carroMesmaPosicao = $carroSelecionado
+                        ? Carro::where('trem_id', $trem->id)->where('posicao', $carroSelecionado->posicao)->first()
+                        : null;
+                    $navegacao[$chave] = ['trem' => $trem, 'carro' => $carroMesmaPosicao];
+                }
+            }
+        }
         return view('equipamentos.hierarquica', compact(
             'frotas', 'trens', 'carros', 'eixos',
             'frotaSelecionada', 'tremSelecionado', 'carroSelecionado',
-            'frotaId', 'tremId', 'carroId'
+            'frotaId', 'tremId', 'carroId', 'navegacao'
         ));
     }
 }

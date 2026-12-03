@@ -11,6 +11,12 @@
 .hg-rod{background:#2563eb}
 .hg-mot{background:#ea580c}
 .hg-bar-label{font-size:12px;margin-top:8px;white-space:nowrap;color:#334155}
+.hg-bars-densa{gap:4px;overflow-x:auto}
+.hg-bars-densa .hg-bar-group{min-width:34px}
+.hg-bars-densa .hg-bar-columns{gap:2px}
+.hg-bars-densa{height:250px}
+.hg-bars-densa .hg-bar-label{font-size:10px;transform:rotate(-45deg);transform-origin:top right;margin-top:6px;align-self:flex-end;margin-right:50%}
+.hg-bars-densa .hg-muted{display:none}
 .hg-donuts-two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;margin:18px 0}
 .hg-donut-card{border:1px solid #e2e8f0;border-radius:10px;padding:14px;min-width:0}
 .hg-donut-card h3{text-align:center;color:#17365d;margin:0 0 10px}

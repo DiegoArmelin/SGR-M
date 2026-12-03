@@ -49,7 +49,7 @@
 @endpush
 
 @section('content')
-<main class="container">
+<main class="container container-wide">
     <section class="card">
         <h1 class="page-title">Ranking de priorização</h1>
 
@@ -95,7 +95,7 @@
                 @endforeach
             </div>
             <p class="rank-legend"><strong>Legenda:</strong> % = equipamentos distintos com pendência ÷ equipamentos instalados na localização filtrada. Um equipamento pode ter várias pendências, inclusive em prioridades distintas. Os cards mostram todas as prioridades, mesmo quando a tabela é filtrada por uma delas.</p>
-            <p class="rank-small">Exibindo as 10 primeiras pendências de acordo com a prioridade selecionada.</p>
+            <p class="rank-small">Pendências ordenadas pela prioridade selecionada, 10 por página. Use as setas abaixo da tabela para navegar.</p>
             <div class="rank-scroll"><table class="rank-table">
                 <thead><tr>
                     <th>Prioridade</th><th>Trem</th><th>Carro–posição</th><th>Série</th>
@@ -127,6 +127,7 @@
                 @endforelse
                 </tbody>
             </table></div>
+            {{ $pendencias->links() }}
         </section>
 
         @if($tipo === 'rodeiro')
@@ -147,7 +148,7 @@
                 @endforeach
             </div>
             <p class="rank-legend"><strong>Legenda:</strong> percentual sobre os rodeiros instalados após os filtros desta tabela. Os críticos (≤742 mm) estão incluídos no total abaixo de 745 mm.</p>
-            <p class="rank-small">Exibindo os 10 menores diâmetros com os filtros aplicados.</p>
+            <p class="rank-small">Do menor para o maior diâmetro, 10 por página. Use as setas abaixo da tabela para navegar.</p>
             <div class="rank-scroll"><table class="rank-table">
                 <thead><tr><th>Classificação</th><th>Trem</th><th>Carro–posição</th><th>Série</th><th>LR (mm)</th><th>LO (mm)</th><th>Menor (mm)</th><th>Ações</th></tr></thead>
                 <tbody>
@@ -170,6 +171,7 @@
                 @endforelse
                 </tbody>
             </table></div>
+            {{ $diametros->links() }}
         </section>
 
         @endif
@@ -191,13 +193,13 @@
                 @endforeach
             </div>
             <p class="rank-legend"><strong>Legenda:</strong> porcentagem sobre os equipamentos instalados após os filtros de periodicidade. Faixas cumulativas: ≥110% também integra ≥105% e &gt;100%. Itens sem medição contam no total instalado.</p>
-            <p class="rank-small">Exibindo os 10 maiores percentuais com os filtros aplicados.</p>
+            <p class="rank-small">Do maior para o menor percentual, 10 por página. Use as setas abaixo da tabela para navegar.</p>
             <div class="rank-scroll"><table class="rank-table">
                 <thead><tr><th>Posição no ranking</th><th>Trem</th><th>Carro–posição</th><th>Série</th><th>Periodicidade</th><th>Ações</th></tr></thead>
                 <tbody>
                 @forelse($periodicidades as $item)
                     <tr>
-                        <td><strong>{{ $loop->iteration }}º</strong></td>
+                        <td><strong>{{ $periodicidades->firstItem() + $loop->index }}º</strong></td>
                         <td>{{ $item->trem }}</td><td><strong>{{ $item->carro }}-{{ $item->posicao }}</strong></td>
                         <td>{{ $item->numero_serie }}</td>
                         <td><span class="rank-badge rank-alta">{{ number_format((float)$item->periodicidade,2,',','.') }}%</span></td>
@@ -212,6 +214,7 @@
                 @endforelse
                 </tbody>
             </table></div>
+            {{ $periodicidades->links() }}
         </section>
         <p class="rank-small">Os rankings apresentam apenas equipamentos instalados. Os indicadores são auxiliares e não substituem avaliação técnica.</p>
     </section>

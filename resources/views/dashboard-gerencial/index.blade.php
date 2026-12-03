@@ -3,7 +3,6 @@
 
 @push('styles')
 <style>
-    .dg-form {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:end}
     .dg-tabs{display:flex;gap:6px;margin:18px 0 25px;border-bottom:2px solid #cbd5e1}
     .dg-tabs a{padding:13px 20px;text-decoration:none;color:#475569;font-weight:bold}
     .dg-tabs .selected{background:#eff6ff;border-bottom:3px solid #2563eb;color:#17365d}
@@ -25,34 +24,53 @@
     .dg-table {border-collapse:collapse;width:100%;text-align:left}
     .dg-table td,.dg-table th {padding:12px;border-bottom:1px solid #e2e8f0}
     .dg-table th {background:#f1f5f9;color:#17365d}
-    @media(max-width:800px){.dg-form{grid-template-columns:repeat(2,minmax(0,1fr))}}
-    @media(max-width:520px){.dg-form{grid-template-columns:1fr}}
 </style>
 @endpush
 
 @section('content')
-<main class="container">
+<main class="container container-wide">
     <section class="card">
         <h1 class="page-title">Dashboard Gerencial do SGR-M</h1>
         <p>Visão consolidada do parque de equipamentos, pendências, condições e substituições. Os indicadores são calculados a partir do banco, sem modificar registros.</p>
 
+        @php $local = array_intersect_key($filtros, array_flip(['frota', 'trem', 'carro', 'tipo'])); @endphp
         <nav class="dg-tabs" aria-label="Abas de indicadores">
-            <a href="{{ route('dashboard.gerencial') }}" class="selected" aria-current="page">Visão geral</a>
-            <a href="{{ route('dashboard.historico') }}">Histórico de substituições</a>
+            <a href="{{ route('dashboard.gerencial', $local) }}" class="selected" aria-current="page">Visão geral</a>
+            <a href="{{ route('dashboard.historico', $local) }}">Histórico de substituições</a>
         </nav>
-        <form method="GET" action="{{ route('dashboard.gerencial') }}" class="dg-form">
-            <div><label class="form-label" for="frota">Frota</label>
-                <select class="form-control" id="frota" name="frota">
-                    <option value="">Todas</option>
-                    @foreach($frotas as $frota)
-                        <option value="{{ $frota->codigo }}" @selected(($filtros['frota'] ?? '') === $frota->codigo)>Frota {{ $frota->codigo }}</option>
-                    @endforeach
-                </select></div>
-            <div><button class="btn-primary" type="submit">Filtrar</button>
-                <a href="{{ route('dashboard.gerencial') }}" style="margin-left:6px">Limpar</a></div>
+        {{-- Filtros aplicados a todos os cards: localização, tipo e período das substituições. --}}
+        <form method="GET" action="{{ route('dashboard.gerencial') }}" class="filters-panel" data-localizacao>
+            <div class="filters-grid">
+                @include('partials.filtro-localizacao')
+                <div class="form-group"><label class="form-label" for="tipo">Tipo de equipamento</label>
+                    <select class="form-control" id="tipo" name="tipo">
+                        <option value="">Rodeiros e motores</option>
+                        <option value="rodeiro" @selected(($filtros['tipo'] ?? '') === 'rodeiro')>Rodeiros</option>
+                        <option value="motor" @selected(($filtros['tipo'] ?? '') === 'motor')>Motores</option>
+                    </select></div>
+                <div class="form-group"><label class="form-label" for="inicio">Substituições de</label>
+                    <input class="form-control" type="date" id="inicio" name="inicio" value="{{ $filtros['inicio'] ?? '' }}"></div>
+                <div class="form-group"><label class="form-label" for="fim">Substituições até</label>
+                    <input class="form-control" type="date" id="fim" name="fim" value="{{ $filtros['fim'] ?? '' }}"></div>
+                <div class="filters-actions">
+                    <button class="btn-primary" type="submit">Filtrar</button>
+                    <a class="btn btn-ghost" href="{{ route('dashboard.gerencial') }}">Limpar</a>
+                </div>
+            </div>
         </form>
         @if($errors->any())
             <div class="alert-error">@foreach($errors->all() as $erro)<p>{{ $erro }}</p>@endforeach</div>
+        @endif
+        @php
+            $tiposVisiveis = !empty($filtros['tipo'])
+                ? [$filtros['tipo'] => $filtros['tipo'] === 'rodeiro' ? 'Rodeiros' : 'Motores']
+                : ['rodeiro' => 'Rodeiros', 'motor' => 'Motores'];
+            $localTexto = collect(['frota' => 'Frota', 'trem' => 'Trem', 'carro' => 'Carro'])
+                ->filter(fn ($r, $k) => !empty($filtros[$k]))
+                ->map(fn ($r, $k) => $r . ' ' . $filtros[$k])->implode(' · ');
+        @endphp
+        @if($localTexto !== '')
+            <p class="filters-summary">Indicadores filtrados por: <span class="filter-chip">{{ $localTexto }}</span></p>
         @endif
 
         @php
@@ -67,8 +85,27 @@
             <div class="dg-grid">
                 <div class="dg-card dg-blue" >
                     <small>Total de equipamentos instalados</small>
-                    <strong>{{ number_format($rodeiros + $motores, 0, ',', '.') }}</strong>
-                    <span class="dg-sub">{{ number_format($rodeiros, 0, ',', '.') }} rodeiros + {{ number_format($motores, 0, ',', '.') }} motores</span>
+                    @if(count($tiposVisiveis) === 2)
+                        <strong>{{ number_format($rodeiros + $motores, 0, ',', '.') }}</strong>
+                        <span class="dg-sub">{{ number_format($rodeiros, 0, ',', '.') }} rodeiros + {{ number_format($motores, 0, ',', '.') }} motores</span>
+                    @else
+                        <strong>{{ number_format($dados['instalados'][array_key_first($tiposVisiveis)], 0, ',', '.') }}</strong>
+                        <span class="dg-sub">{{ $tiposVisiveis[array_key_first($tiposVisiveis)] }} instalados</span>
+                    @endif
+                </div>
+                @php
+                    $subst = collect($tiposVisiveis)->keys()->sum(fn ($t) => $dados['substituicoes'][$t]);
+                    $periodoSubst = (isset($filtros['inicio']) || isset($filtros['fim']))
+                        ? (isset($filtros['inicio']) ? \Carbon\Carbon::parse($filtros['inicio'])->format('d/m/Y') : 'início') . ' a ' . (isset($filtros['fim']) ? \Carbon\Carbon::parse($filtros['fim'])->format('d/m/Y') : 'hoje')
+                        : 'todo o histórico';
+                @endphp
+                <div class="dg-card dg-orange">
+                    <small>Substituições realizadas</small>
+                    <strong>{{ number_format($subst, 0, ',', '.') }}</strong>
+                    <span class="dg-sub">Período: {{ $periodoSubst }}</span>
+                    @if(count($tiposVisiveis) === 2)
+                        <span class="dg-sub" style="display:block;margin-top:6px">{{ $dados['substituicoes']['rodeiro'] }} rodeiros · {{ $dados['substituicoes']['motor'] }} motores</span>
+                    @endif
                 </div>
                 <div class="dg-card dg-green">
                     <small>Pendências encerradas nos últimos 30 dias</small>
@@ -96,7 +133,7 @@
         <section class="dg-section">
             <h2 class="dg-heading">Pendências técnicas abertas</h2>
             <div class="dg-grid">
-                @foreach(['rodeiro'=>'Rodeiros','motor'=>'Motores'] as $tipo=>$rotulo)
+                @foreach($tiposVisiveis as $tipo=>$rotulo)
                     @php
                         $q = $dados['pendencias'][$tipo];
                         $base = $dados['instalados'][$tipo];
@@ -118,6 +155,11 @@
                         <strong>{{ $q['alta'] }}</strong>
                         <span class="dg-sub">Alta prioridade</span>
                     </div>
+                    <div class="dg-card dg-amber">
+                        <small>{{ $rotulo }} — médias e baixas</small>
+                        <strong>{{ $q['media'] + $q['baixa'] }}</strong>
+                        <span class="dg-sub">{{ $q['media'] }} médias · {{ $q['baixa'] }} baixas</span>
+                    </div>
                 @endforeach
             </div>
             <p class="dg-legend"><strong>Legenda:</strong> a porcentagem considera equipamentos distintos com ao menos uma pendência aberta. As demais contagens são ocorrências e podem ser superiores ao número de equipamentos afetados.</p>
@@ -126,7 +168,7 @@
         <section class="dg-section">
             <h2 class="dg-heading">Condições dos equipamentos instalados</h2>
             <div class="dg-grid">
-                @foreach(['rodeiro'=>'Rodeiros','motor'=>'Motores'] as $tipo=>$rotulo)
+                @foreach($tiposVisiveis as $tipo=>$rotulo)
                     @php $percentual=$pct($dados['periodicidade'][$tipo],$dados['instalados'][$tipo]); @endphp
                     <div class="dg-card dg-amber">
                         <small>{{ $rotulo }} com periodicidade &gt; 100%</small>
@@ -135,10 +177,10 @@
                         <div class="dg-track"><div class="dg-fill" style="--dg-pct:{{ $percentual }}%"></div></div>
                     </div>
                 @endforeach
-                @foreach([
+                @foreach((isset($tiposVisiveis['rodeiro']) ? [
                     ['Rodeiros com diâmetro < 745 mm',$dados['diametros']['atencao'],'dg-orange'],
                     ['Rodeiros com diâmetro ≤ 742 mm',$dados['diametros']['criticos'],'dg-red']
-                ] as [$rotulo,$numero,$classe])
+                ] : []) as [$rotulo,$numero,$classe])
                     @php $percentual=$pct($numero,$rodeiros); @endphp
                     <div class="dg-card {{ $classe }}">
                         <small>{{ $rotulo }}</small>
@@ -154,10 +196,13 @@
         <section class="dg-section">
             <h2 class="dg-heading">Histórico de substituições</h2>
             <p>Gráficos mensais, motivos, comparação por frota e exportação em PDF estão disponíveis na aba de histórico.</p>
-            <p><a href="{{ route('dashboard.historico', ['frota' => $filtros['frota'] ?? null]) }}">Abrir histórico e gráficos</a></p>
+            <p><a class="btn btn-secondary" href="{{ route('dashboard.historico', $filtros) }}">Abrir histórico e gráficos ›</a></p>
         </section>
 
-        <p style="margin-top:20px"><a href="{{ route('ranking.index') }}">Consultar ranking detalhado</a> · <a href="{{ route('pendencias.index') }}">Consultar pendências</a></p>
+        <div class="form-actions" style="margin-top:20px">
+            <a class="btn btn-secondary" href="{{ route('ranking.index', array_filter(['tipo' => $filtros['tipo'] ?? null, 'p_frota' => $filtros['frota'] ?? null, 'p_trem' => $filtros['trem'] ?? null, 'p_carro' => $filtros['carro'] ?? null])) }}">Consultar ranking detalhado ›</a>
+            <a class="btn btn-secondary" href="{{ route('pendencias.index', array_filter(['situacao' => 'aberta', 'tipo' => $filtros['tipo'] ?? null, 'frota' => $filtros['frota'] ?? null, 'trem' => $filtros['trem'] ?? null, 'carro' => $filtros['carro'] ?? null])) }}">Consultar pendências ›</a>
+        </div>
     </section>
 </main>
 @endsection
