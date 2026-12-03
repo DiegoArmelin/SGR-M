@@ -3,6 +3,8 @@
 namespace App\Http\Controllers;
 
 use App\Models\Carro;
+use App\Models\Eixo;
+use App\Models\PendenciaEquipamento;
 use App\Models\Frota;
 use App\Models\Trem;
 use Illuminate\Http\Request;
@@ -42,6 +44,7 @@ class ConsultaHierarquicaController extends Controller
             : collect();
         $carros = collect();
         $eixos = collect();
+        $pendenciasPorEixo = collect();
 
         $frotaSelecionada = $frotaId ? $frotas->firstWhere('id', $frotaId) : null;
         $tremSelecionado = null;
@@ -61,22 +64,51 @@ class ConsultaHierarquicaController extends Controller
 
         if ($carroId) {
             $carroSelecionado = $carros->firstWhere('id', $carroId);
-
             if (!$carroSelecionado) {
                 abort(404, 'Este carro não pertence ao trem selecionado.');
             }
+        }
 
-            // Eager loading evita consultar o banco para cada eixo/equipamento.
-            // Somente instalações ativas são carregadas; histórico fica preservado.
-            $eixos = $carroSelecionado->eixos()
+        if ($tremSelecionado) {
+            // Selecionar apenas o trem exibe todos os seus carros e eixos.
+            // O filtro de carro permanece opcional para detalhar uma composição.
+            $eixos = Eixo::query()
+                ->whereHas('carro', fn ($q) => $q->where('trem_id', $tremSelecionado->id))
+                ->when($carroSelecionado, fn ($q) => $q->where('carro_id', $carroSelecionado->id))
                 ->with([
+                    'carro',
                     'instalacoesRodeiros' => fn ($q) => $q
                         ->whereNull('data_retirada')->with('rodeiro'),
                     'instalacoesMotores' => fn ($q) => $q
                         ->whereNull('data_retirada')->with('motor'),
                 ])
-                ->orderBy('numero')
-                ->get();
+                ->get()
+                ->sortBy(fn ($eixo) => sprintf('%04d-%04d', $eixo->carro->posicao, $eixo->numero))
+                ->values();
+
+            // Uma consulta agregada recupera apenas pendências abertas nos
+            // eixos selecionados; a view associa a pendência à série que
+            // continua instalada, excluindo ocorrências de peças retiradas.
+            if ($eixos->isNotEmpty()) {
+                $rodeirosAtivos = $eixos->flatMap(
+                    fn ($e) => $e->instalacoesRodeiros->pluck('rodeiro_id')
+                )->filter()->unique()->values()->all();
+
+                $motoresAtivos = $eixos->flatMap(
+                    fn ($e) => $e->instalacoesMotores->pluck('motor_id')
+                )->filter()->unique()->values()->all();
+
+                $pendenciasPorEixo = PendenciaEquipamento::query()
+                    ->whereIn('eixo_id', $eixos->pluck('id'))
+                    ->where('situacao', 'aberta')
+                    ->where(function ($q) use ($rodeirosAtivos, $motoresAtivos) {
+                        $q->whereIn('rodeiro_id', $rodeirosAtivos)
+                            ->orWhereIn('motor_id', $motoresAtivos);
+                    })
+                    ->with('motivoRetirada')
+                    ->get()
+                    ->groupBy('eixo_id');
+            }
         }
 
         // Setas de navegação: carro anterior/próximo no mesmo trem e trem
@@ -104,7 +136,7 @@ class ConsultaHierarquicaController extends Controller
         return view('equipamentos.hierarquica', compact(
             'frotas', 'trens', 'carros', 'eixos',
             'frotaSelecionada', 'tremSelecionado', 'carroSelecionado',
-            'frotaId', 'tremId', 'carroId', 'navegacao'
+            'frotaId', 'tremId', 'carroId', 'navegacao', 'pendenciasPorEixo'
         ));
     }
 }
