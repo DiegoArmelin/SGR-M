@@ -9,6 +9,7 @@ use App\Models\InstalacaoMotor;
 use App\Models\InstalacaoRodeiro;
 use App\Models\Motor;
 use App\Models\MotivoRetirada;
+use App\Models\PendenciaEquipamento;
 use App\Models\Rodeiro;
 use App\Models\Trem;
 use App\Models\User;
@@ -172,4 +173,98 @@ class MovimentacaoEquipamentoTest extends TestCase
 
         $this->assertSame(1, InstalacaoRodeiro::where('eixo_id', $eixo->id)->whereNull('data_retirada')->count());
     }
+    /** O motivo de uma pendência aberta da peça instalada aparece selecionado. */
+    public function test_sugere_motivo_da_pendencia_aberta_do_rodeiro_instalado(): void
+    {
+        ['eixo' => $eixo, 'rodeiro' => $rodeiro] = $this->prepararEixo();
+        $usuario = User::factory()->create(['perfil' => 'tecnico']);
+        $motivo = MotivoRetirada::where('codigo', 'ROD005')->firstOrFail();
+
+        PendenciaEquipamento::create([
+            'eixo_id' => $eixo->id, 'rodeiro_id' => $rodeiro->id,
+            'motivo_retirada_id' => $motivo->id, 'descricao' => $motivo->descricao,
+            'prioridade' => 'alta', 'situacao' => 'aberta', 'registrado_por' => $usuario->id,
+        ]);
+
+        $this->actingAs($usuario)
+            ->get(route('equipamentos.movimentacao.create', ['eixo' => $eixo, 'tipo' => 'rodeiro']))
+            ->assertOk()
+            ->assertViewHas('motivoSugeridoId', $motivo->id)
+            ->assertSee('value="' . $motivo->id . '" selected', false)
+            ->assertSee('Motivo sugerido com base na pendência aberta');
+    }
+
+    /** Múltiplas pendências: usar a maior criticidade, não a mais recente. */
+    public function test_prioriza_motivo_da_pendencia_mais_critica(): void
+    {
+        ['eixo' => $eixo, 'motor' => $motor] = $this->prepararEixo();
+        $usuario = User::factory()->create(['perfil' => 'administrador']);
+        $motivoCritico = MotivoRetirada::where('codigo', 'MOT002')->firstOrFail();
+        $motivoBaixo = MotivoRetirada::where('codigo', 'MOT006')->firstOrFail();
+
+        PendenciaEquipamento::create([
+            'eixo_id' => $eixo->id, 'motor_id' => $motor->id,
+            'motivo_retirada_id' => $motivoCritico->id,
+            'descricao' => $motivoCritico->descricao, 'prioridade' => 'critica',
+            'situacao' => 'aberta', 'registrado_por' => $usuario->id,
+        ]);
+        PendenciaEquipamento::create([
+            'eixo_id' => $eixo->id, 'motor_id' => $motor->id,
+            'motivo_retirada_id' => $motivoBaixo->id,
+            'descricao' => $motivoBaixo->descricao, 'prioridade' => 'baixa',
+            'situacao' => 'aberta', 'registrado_por' => $usuario->id,
+        ]);
+
+        $this->actingAs($usuario)->get(route('equipamentos.movimentacao.create', [
+            'eixo' => $eixo, 'tipo' => 'motor',
+        ]))->assertOk()
+            ->assertViewHas('motivoSugeridoId', $motivoCritico->id);
+    }
+
+    /** Não reaproveitar motivo de pendência resolvida, outro equipamento ou outra peça. */
+    public function test_nao_sugere_motivo_sem_pendencia_aberta_na_serie_e_posicao(): void
+    {
+        ['eixo' => $eixo, 'rodeiro' => $rodeiro, 'motor' => $motor] = $this->prepararEixo();
+        $usuario = User::factory()->create(['perfil' => 'tecnico']);
+        $motivo = MotivoRetirada::where('codigo', 'ROD005')->firstOrFail();
+
+        PendenciaEquipamento::create([
+            'eixo_id' => $eixo->id, 'rodeiro_id' => $rodeiro->id,
+            'motivo_retirada_id' => $motivo->id,
+            'descricao' => $motivo->descricao, 'prioridade' => 'alta',
+            'situacao' => 'resolvida', 'registrado_por' => $usuario->id,
+        ]);
+
+        $this->actingAs($usuario)->get(route('equipamentos.movimentacao.create', [
+            'eixo' => $eixo, 'tipo' => 'rodeiro',
+        ]))->assertOk()->assertViewHas('motivoSugeridoId', null);
+
+        $this->actingAs($usuario)->get(route('equipamentos.movimentacao.create', [
+            'eixo' => $eixo, 'tipo' => 'motor',
+        ]))->assertOk()->assertViewHas('motivoSugeridoId', null);
+    }
+
+    /** A seleção preenchida pelo usuário após erro não é substituída pela sugestão. */
+    public function test_valor_antigo_do_formulario_tem_precedencia_sobre_sugestao(): void
+    {
+        ['eixo' => $eixo, 'rodeiro' => $rodeiro] = $this->prepararEixo();
+        $usuario = User::factory()->create(['perfil' => 'tecnico']);
+        $motivoPendencia = MotivoRetirada::where('codigo', 'ROD005')->firstOrFail();
+        $motivoManual = MotivoRetirada::where('codigo', 'ROD004')->firstOrFail();
+
+        PendenciaEquipamento::create([
+            'eixo_id' => $eixo->id, 'rodeiro_id' => $rodeiro->id,
+            'motivo_retirada_id' => $motivoPendencia->id,
+            'descricao' => $motivoPendencia->descricao, 'prioridade' => 'critica',
+            'situacao' => 'aberta', 'registrado_por' => $usuario->id,
+        ]);
+
+        $this->actingAs($usuario)
+            ->withSession(['_old_input' => ['motivo_retirada_id' => (string) $motivoManual->id]])
+            ->get(route('equipamentos.movimentacao.create', ['eixo' => $eixo, 'tipo' => 'rodeiro']))
+            ->assertOk()
+            ->assertViewHas('motivoSugeridoId', $motivoPendencia->id)
+            ->assertSee('value="' . $motivoManual->id . '" selected', false);
+    }
+
 }

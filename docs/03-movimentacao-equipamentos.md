@@ -130,3 +130,18 @@ O formulário de substituição agora oferece lista suspensa de séries com stat
 ## 11. Integração com pendências técnicas
 
 A movimentação agora pode ser iniciada diretamente pelo botão **Substituir** da listagem de pendências. O formulário preserva o contexto de origem e, após a troca concluída, retorna à lista. O serviço fecha as pendências da peça efetivamente retirada no mesmo eixo, sem encerrar pendências de motores ao substituir rodeiros ou vice-versa. A funcionalidade anterior de resolução manual foi removida. Não há nova migration nesta alteração; executar `php artisan test --filter=PendenciaEquipamentoTest` e a suíte completa. A aprovação local da evolução ainda está pendente.
+
+## Evolução — preenchimento automático do motivo de retirada
+
+O formulário de substituição passou a sugerir automaticamente o **motivo cadastrado em uma pendência técnica aberta** vinculada ao equipamento que será retirado, sem exigir que o operador o selecione novamente.
+
+- A sugestão considera somente a instalação **ativa** do eixo e o **tipo** selecionado (rodeiro ou motor).
+- Quando existem várias pendências abertas do mesmo equipamento, prevalece o motivo da pendência de **maior criticidade** (crítica, alta, média e baixa). Em empate, utiliza-se a ocorrência mais recente.
+- A seleção automática só acontece se o motivo do catálogo estiver **ativo** e pertencer ao tipo correto. Na ausência de pendência compatível, o campo permanece sem seleção.
+- O usuário **pode alterar o motivo manualmente** antes de confirmar a substituição.
+- Em caso de validação com retorno ao formulário, a opção selecionada pelo usuário tem prioridade sobre a sugestão.
+- O serviço responsável pela substituição continua aplicando as validações do motivo e preservando o histórico e o encerramento das pendências; a alteração afeta somente a apresentação inicial do formulário.
+
+**Arquivos modificados:** `MovimentacaoEquipamentoController.php`, `equipamentos/movimentar.blade.php` e `MovimentacaoEquipamentoTest.php`.
+
+**Validação:** `php artisan test --filter=MovimentacaoEquipamentoTest` e `php artisan test`, seguidos de verificação manual com uma pendência aberta, sem pendências e com mais de uma pendência no mesmo equipamento. Sem novas migrations ou seeders.
