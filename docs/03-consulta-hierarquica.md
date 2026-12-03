@@ -91,3 +91,37 @@ Os testes implementados cobrem: visitante redirecionado ao login; leitura por to
 - **Desenvolvimento incremental:** reutilização de migrations e Models existentes, sem reiniciar o banco.
 
 **Resumo para apresentar:** “A consulta hierárquica conecta a estrutura da frota aos equipamentos instalados em cada eixo e filtra os vínculos atuais, mantendo o histórico separado e aplicando controle de acesso aos três perfis.”
+
+## 9. Evolução — visão consolidada por trem (dezembro/2026)
+
+A consulta hierárquica passou a apresentar os **equipamentos de todos os carros do trem assim que uma frota e um trem são selecionados**; selecionar um carro é opcional e restringe a visualização àquela unidade. A tabela permanece agrupada por carro e eixo.
+
+Para cada eixo, são exibidos:
+
+- Número de série do rodeiro instalado e seus diâmetros LR/LO (mm);
+- Periodicidade percentual do rodeiro;
+- Número de série e periodicidade percentual do motor instalado;
+- Pendências **abertas** do rodeiro e/ou do motor **atualmente instalados**, com criticidade e motivo;
+- Acesso ao histórico do eixo e à substituição quando o perfil permite.
+
+As condições abaixo do limite dimensional ou com periodicidade maior ou igual a 100% são sinalizadas visualmente. Equipamentos com campos nulos apresentam `—`, sem produzir valores artificiais. Pendências resolvidas ou associadas à peça retirada não são exibidas como pendências atuais.
+
+### Implementação
+
+- `ConsultaHierarquicaController`: filtra eixos de todos os carros do trem, com seleção opcional de `carro_id`; carrega somente instalações com `data_retirada IS NULL`; carrega pendências abertas em uma consulta agrupada por eixo, evitando uma consulta SQL por linha.
+- `hierarquica.blade.php`: apresenta separadores por carro, colunas individuais de condições para rodeiro/motor, criticidades e motivo das pendências, totais da composição e ações por perfil.
+- `ConsultaHierarquicaTest`: acrescenta casos com dois carros, exclusão de outro trem, ausência de pendências antigas/resolvidas e manutenção do filtro opcional de carro.
+
+### Validação no Laragon
+
+```bash
+git fetch origin
+git switch -c feature/consulta-hierarquica-visao-trem --track origin/feature/consulta-hierarquica-visao-trem
+php artisan optimize:clear
+php artisan test --filter=ConsultaHierarquicaTest
+php artisan test
+```
+
+Acessar `http://sgr-m.test/equipamentos/hierarquica` e escolher frota e trem. Conferir se todos os carros e eixos surgem sem a necessidade de selecionar um carro, inclusive periodicidades de motores e ocorrências abertas. Em seguida, escolher um carro e confirmar a restrição do resultado.
+
+**Não há migrations ou seeders novos nesta evolução.** O código foi enviado para revisão e aguarda testes locais antes da integração na `develop`.
