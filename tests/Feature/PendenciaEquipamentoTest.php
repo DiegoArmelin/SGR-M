@@ -337,4 +337,119 @@ class PendenciaEquipamentoTest extends TestCase
         $this->actingAs($usuario)->get(route('pendencias.index'))
             ->assertOk()->assertSeeInOrder(['Teste critica', 'Teste media', 'Teste baixa']);
     }
+    /** Consulta apresenta as condições do rodeiro e apenas pendências abertas da série instalada. */
+    public function test_formulario_apresenta_condicoes_e_pendencias_do_rodeiro_atual(): void
+    {
+        $local = $this->prepararPosicao();
+        $usuario = User::factory()->create(['perfil' => 'tecnico']);
+        $local['rodeiro']->update([
+            'diametro_lr' => 744.25, 'diametro_lo' => 743.80, 'periodicidade' => 104.50,
+        ]);
+
+        $motivo = MotivoRetirada::where('codigo', 'ROD001')->firstOrFail();
+        PendenciaEquipamento::create([
+            'eixo_id' => $local['eixo']->id,
+            'rodeiro_id' => $local['rodeiro']->id,
+            'motivo_retirada_id' => $motivo->id,
+            'descricao' => $motivo->descricao, 'observacoes' => 'Ruído identificado',
+            'prioridade' => 'critica', 'situacao' => 'aberta', 'registrado_por' => $usuario->id,
+        ]);
+
+        PendenciaEquipamento::create([
+            'eixo_id' => $local['eixo']->id,
+            'motor_id' => $local['motor']->id,
+            'descricao' => 'Pendência exclusiva do motor',
+            'prioridade' => 'alta', 'situacao' => 'aberta', 'registrado_por' => $usuario->id,
+        ]);
+
+        PendenciaEquipamento::create([
+            'eixo_id' => $local['eixo']->id,
+            'rodeiro_id' => $local['rodeiro']->id,
+            'descricao' => 'Pendência já encerrada',
+            'prioridade' => 'media', 'situacao' => 'resolvida', 'registrado_por' => $usuario->id,
+        ]);
+
+        $antigo = Rodeiro::create(['numero_serie' => 'RD-RETIRADO-EX', 'status' => 'em_manutencao']);
+        InstalacaoRodeiro::create([
+            'eixo_id' => $local['eixo']->id, 'rodeiro_id' => $antigo->id,
+            'data_instalacao' => '2025-01-01', 'data_retirada' => '2025-12-31',
+        ]);
+        PendenciaEquipamento::create([
+            'eixo_id' => $local['eixo']->id, 'rodeiro_id' => $antigo->id,
+            'descricao' => 'Pendência de peça retirada',
+            'prioridade' => 'alta', 'situacao' => 'aberta', 'registrado_por' => $usuario->id,
+        ]);
+
+        $this->actingAs($usuario)->get(route('pendencias.create', [
+            'frota_id' => $local['frota']->id,
+            'trem_id' => $local['trem']->id,
+            'carro_id' => $local['carro']->id,
+            'eixo_id' => $local['eixo']->id,
+            'tipo' => 'rodeiro',
+        ]))->assertOk()
+            ->assertSee('Informações do rodeiro selecionado')
+            ->assertSee('RD-001')
+            ->assertSee('744,25 mm')
+            ->assertSee('743,80 mm')
+            ->assertSee('104,50%')
+            ->assertSee('Pendências abertas deste equipamento (1)')
+            ->assertSee('Ruído identificado')
+            ->assertDontSee('Pendência exclusiva do motor')
+            ->assertDontSee('Pendência já encerrada')
+            ->assertDontSee('Pendência de peça retirada');
+    }
+
+    /** Ao escolher motor exibe periodicidade sem diâmetro de rodeiro nem pendências de roda. */
+    public function test_formulario_apresenta_motor_e_suas_pendencias_sem_diametros(): void
+    {
+        $local = $this->prepararPosicao();
+        $usuario = User::factory()->create(['perfil' => 'gestor']);
+        $local['motor']->update(['periodicidade' => 95.20]);
+
+        PendenciaEquipamento::create([
+            'eixo_id' => $local['eixo']->id,
+            'motor_id' => $local['motor']->id,
+            'descricao' => 'Aquecimento do motor',
+            'prioridade' => 'alta', 'situacao' => 'aberta', 'registrado_por' => $usuario->id,
+        ]);
+        PendenciaEquipamento::create([
+            'eixo_id' => $local['eixo']->id,
+            'rodeiro_id' => $local['rodeiro']->id,
+            'descricao' => 'Ocorrência do rodeiro',
+            'prioridade' => 'critica', 'situacao' => 'aberta', 'registrado_por' => $usuario->id,
+        ]);
+
+        $this->actingAs($usuario)->get(route('pendencias.create', [
+            'frota_id' => $local['frota']->id,
+            'trem_id' => $local['trem']->id,
+            'carro_id' => $local['carro']->id,
+            'eixo_id' => $local['eixo']->id,
+            'tipo' => 'motor',
+        ]))->assertOk()
+            ->assertSee('Informações do motor selecionado')
+            ->assertSee('MT-001')
+            ->assertSee('95,20%')
+            ->assertSee('Aquecimento do motor')
+            ->assertDontSee('Ocorrência do rodeiro')
+            ->assertDontSee('Diâmetro LR')
+            ->assertDontSee('RD-001');
+    }
+
+    /** Equipamento sem pendência informa claramente a situação, sem impedir novo cadastro. */
+    public function test_formulario_informa_ausencia_de_pendencias_e_permite_registro(): void
+    {
+        $local = $this->prepararPosicao();
+        $usuario = User::factory()->create(['perfil' => 'tecnico']);
+
+        $this->actingAs($usuario)->get(route('pendencias.create', [
+            'frota_id' => $local['frota']->id,
+            'trem_id' => $local['trem']->id,
+            'carro_id' => $local['carro']->id,
+            'eixo_id' => $local['eixo']->id,
+            'tipo' => 'rodeiro',
+        ]))->assertOk()
+            ->assertSee('Este equipamento não possui pendências abertas nesta posição.')
+            ->assertSee('Registrar pendência');
+    }
+
 }
