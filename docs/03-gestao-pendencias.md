@@ -138,3 +138,17 @@ A tela de listagem foi reorganizada com sete colunas: **Prioridade, Trem, Carro�
 O botão **Resolver** e o campo **Justificativa** foram removidos, assim como a rota e o método de resolução manual. Um botão **Substituir** encaminha administrador ou técnico à movimentação do equipamento correspondente. Se o equipamento já tiver sido retirado daquela posição, não é oferecida uma nova substituição por esse registro. A troca bem-sucedida encerra as pendências abertas do mesmo equipamento e eixo, dentro da transação que fecha a instalação anterior e cria a nova. Em caso de erro, a transação é revertida e as pendências não mudam. Pendências de outro tipo, outro eixo ou da série substituta não são encerradas indevidamente.
 
 **Teste local:** `php artisan test --filter=PendenciaEquipamentoTest`, depois `php artisan test`. **Não há migration nesta evolução.** A documentação descreve código enviado ao GitHub, cuja aprovação deve ser confirmada na nova execução local.
+
+## Evolução — informações do equipamento e pendências anteriores no cadastro
+
+Ao utilizar **Registrar pendência**, após selecionar **Frota → Trem → Carro → Eixo → Tipo (rodeiro/motor)**, a aplicação exibe um painel de contexto **antes** do formulário de registro.
+
+São apresentados o número de série atualmente instalado, a data de instalação, a periodicidade em percentual e, no caso de rodeiros, os diâmetros LR/LO e o menor valor. Periodicidade igual ou superior a 100% e diâmetros abaixo de 745 mm recebem destaque visual conforme os critérios acadêmicos.
+
+O painel também apresenta a quantidade e os detalhes das **pendências abertas já existentes** para aquela mesma série, tipo de equipamento e posição, em ordem de prioridade: crítica, alta, média e baixa. Para cada ocorrência, são mostrados motivo, prioridade, observações (quando existentes) e data de registro.
+
+A consulta ignora pendências resolvidas, ocorrências de peças já retiradas e ocorrências do outro tipo de equipamento instalado no eixo. Quando nenhuma pendência aberta está associada à peça, o sistema informa explicitamente essa situação. Se não existir instalação ativa do tipo escolhido, o cadastro continua bloqueado, preservando o comportamento anterior.
+
+Essa evolução é **apenas de consulta/contexto**: não altera as regras de criação de novas pendências, o banco de dados, a autorização nem o fluxo de substituições.
+
+**Verificação:** executar `php artisan test --filter=PendenciaEquipamentoTest` e `php artisan test`; em seguida, conferir manualmente os dois tipos de equipamento, com e sem pendências abertas, inclusive com pendências históricas/resolvidas. Não há novas migrations ou seeders.
