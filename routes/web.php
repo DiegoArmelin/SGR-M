@@ -132,6 +132,9 @@ Route::middleware('auth')->group(function () {
         // Exportação do último resultado acessível na sessão do administrador.
         Route::get('/importacoes/periodicidade/relatorio.csv', [ImportacaoPeriodicidadeController::class, 'exportar'])
             ->name('importacoes.periodicidade.exportar');
+        // Arquivo modelo para download (exemplo ou preenchido com as posições instaladas).
+        Route::get('/importacoes/periodicidade/modelo.csv', [ImportacaoPeriodicidadeController::class, 'modelo'])
+            ->name('importacoes.periodicidade.modelo');
     });
 
     // Cadastros: somente administrador, com rotas estáticas antes das parametrizadas.

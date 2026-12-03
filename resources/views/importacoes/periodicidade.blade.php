@@ -45,6 +45,34 @@ I;I01;I011;1;RD-SIM-0112648;829.10;829.50;95.50;MT-SIM-0112648;102.00;2026-11-23
         <p><strong>Regras de importação:</strong> o sistema confirma que a frota, o trem, o carro e o eixo existem e que as séries correspondem ao rodeiro e motor instalados naquela posição. Cada equipamento recebe seus próprios dados somente quando a data do CSV for mais recente que sua última atualização. Divergências são registradas por tipo.</p>
         <p>Se existir cabeçalho incorreto, uma série desconhecida, uma posição inexistente ou valor inválido, a importação inteira será recusada. O limite é de 2 MB e 10.000 linhas por arquivo.</p>
 
+        {{-- Downloads do arquivo modelo no formato exato aceito pela importação. --}}
+        <div class="filters-panel" id="modelo-csv">
+            <h2 class="form-section-title" style="margin-top:0">Baixar arquivo modelo</h2>
+            <p class="import-muted" style="margin-top:-6px">
+                Os modelos já vêm com as séries dos equipamentos instalados em cada posição e as condições atuais.
+                Ajuste os valores medidos, mantenha a data de atualização mais recente que a última medição e importe o arquivo abaixo.
+            </p>
+            <div class="import-toolbar" style="margin-top:6px">
+                <a class="btn btn-secondary" href="{{ route('importacoes.periodicidade.modelo', ['modelo' => 'exemplo']) }}">
+                    ⬇ Modelo de exemplo (1 linha)
+                </a>
+                <span class="import-muted">Cabeçalho e uma linha válida, útil para conhecer o formato.</span>
+            </div>
+            <form method="GET" action="{{ route('importacoes.periodicidade.modelo') }}" data-localizacao>
+                <input type="hidden" name="modelo" value="preenchido">
+                <div class="filters-grid">
+                    @include('partials.filtro-localizacao')
+                    <div class="filters-actions">
+                        <button class="btn-primary" type="submit">⬇ Baixar planilha preenchida</button>
+                    </div>
+                </div>
+                <p class="import-muted" style="margin:0 0 12px">
+                    Sem filtros, inclui todas as posições com rodeiro e motor instalados. Campos de condição vazios precisam ser preenchidos antes de importar.
+                    Arquivo separado por ponto e vírgula, em UTF-8, pronto para abrir no Excel.
+                </p>
+            </form>
+        </div>
+
         @if($relatorio)
             {{-- Detalhes persistem no cache temporário para evitar cookie de sessão grande. --}}
             <div id="relatorio-importacao">
