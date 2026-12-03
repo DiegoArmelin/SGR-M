@@ -275,6 +275,51 @@ class ImportacaoPeriodicidadeCsvService
     }
 
     /** Validação de formato, sem impor limites específicos do CSV de teste. */
+    /** Ordem oficial das colunas, usada também no arquivo modelo. */
+    public function colunas(): array
+    {
+        return self::COLUNAS;
+    }
+
+    /**
+     * Linhas do arquivo modelo: posições com rodeiro E motor instalados,
+     * já com as séries corretas e as condições atuais. A data sugerida é o
+     * momento do download, pois só datas mais recentes atualizam os dados.
+     *
+     * @param array{frota?:?string,trem?:?string,carro?:?string} $filtros
+     * @return \Illuminate\Support\LazyCollection<int, array<int, string>>
+     */
+    public function linhasModelo(array $filtros = [], ?int $limite = null)
+    {
+        $formatar = fn ($valor) => $valor === null ? '' : number_format((float) $valor, 2, '.', '');
+        $data = now()->format('Y-m-d H:i:s');
+
+        return DB::table('eixos as e')
+            ->join('carros as c', 'c.id', '=', 'e.carro_id')
+            ->join('trens as t', 't.id', '=', 'c.trem_id')
+            ->join('frotas as f', 'f.id', '=', 't.frota_id')
+            ->join('instalacoes_rodeiros as ir', fn ($j) => $j->on('ir.eixo_id', '=', 'e.id')->whereNull('ir.data_retirada'))
+            ->join('instalacoes_motores as im', fn ($j) => $j->on('im.eixo_id', '=', 'e.id')->whereNull('im.data_retirada'))
+            ->join('rodeiros as r', 'r.id', '=', 'ir.rodeiro_id')
+            ->join('motores as m', 'm.id', '=', 'im.motor_id')
+            ->when($filtros['frota'] ?? null, fn ($q, $v) => $q->where('f.codigo', $v))
+            ->when($filtros['trem'] ?? null, fn ($q, $v) => $q->where('t.codigo', $v))
+            ->when($filtros['carro'] ?? null, fn ($q, $v) => $q->where('c.codigo', $v))
+            ->orderBy('f.codigo')->orderBy('t.codigo')->orderBy('c.posicao')->orderBy('e.numero')
+            ->when($limite, fn ($q, $v) => $q->limit($v))
+            ->select([
+                'f.codigo as frota', 't.codigo as trem', 'c.codigo as carro', 'e.numero as posicao',
+                'r.numero_serie as serie_rodeiro', 'r.diametro_lr', 'r.diametro_lo', 'r.periodicidade',
+                'm.numero_serie as serie_motor', 'm.periodicidade as periodicidade_motor',
+            ])
+            ->cursor()
+            ->map(fn ($l) => [
+                $l->frota, $l->trem, $l->carro, (string) $l->posicao,
+                $l->serie_rodeiro, $formatar($l->diametro_lr), $formatar($l->diametro_lo), $formatar($l->periodicidade),
+                $l->serie_motor, $formatar($l->periodicidade_motor), $data,
+            ]);
+    }
+
     private function numero(string $valor, string $campo, int $linha): string
     {
         $normalizado = str_replace(',', '.', trim($valor));

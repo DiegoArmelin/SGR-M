@@ -2,11 +2,14 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Frota;
+use App\Models\Trem;
 use App\Services\ImportacaoPeriodicidadeCsvService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
@@ -26,7 +29,13 @@ class ImportacaoPeriodicidadeController extends Controller
     {
         $relatorio = $this->relatorioDaSessao($request);
 
-        return view('importacoes.periodicidade', compact('relatorio'));
+        // Frotas e trens alimentam os filtros do download do modelo preenchido.
+        return view('importacoes.periodicidade', [
+            'relatorio' => $relatorio,
+            'frotas' => Frota::orderBy('codigo')->get(),
+            'trens' => Trem::with(['frota', 'carros' => fn ($q) => $q->orderBy('posicao')])->orderBy('codigo')->get(),
+            'filtros' => [],
+        ]);
     }
 
     /** Importa o CSV e gera um relatório individual por linha. */
@@ -95,6 +104,41 @@ class ImportacaoPeriodicidadeController extends Controller
 
             fclose($saida);
         }, 'SGRM_resultado_importacao_' . now()->format('Ymd_His') . '.csv', [
+            'Content-Type' => 'text/csv; charset=UTF-8',
+        ]);
+    }
+
+    /**
+     * Arquivo CSV modelo, no mesmo formato aceito pela importação.
+     * - modelo=exemplo: cabeçalho e uma linha válida (posição real instalada);
+     * - padrão: todas as posições instaladas, opcionalmente por frota/trem/carro,
+     *   com as condições atuais para a pessoa apenas ajustar e importar.
+     */
+    public function modelo(Request $request, ImportacaoPeriodicidadeCsvService $importacao): StreamedResponse
+    {
+        $filtros = $request->validate([
+            'modelo' => ['nullable', Rule::in(['exemplo', 'preenchido'])],
+            'frota' => ['nullable', 'string', Rule::exists('frotas', 'codigo')],
+            'trem' => ['nullable', 'string', Rule::exists('trens', 'codigo')],
+            'carro' => ['nullable', 'string', Rule::exists('carros', 'codigo')],
+        ]);
+
+        $exemplo = ($filtros['modelo'] ?? 'preenchido') === 'exemplo';
+        $linhas = $importacao->linhasModelo($exemplo ? [] : $filtros, $exemplo ? 1 : null);
+        $sufixo = $exemplo ? 'exemplo' : implode('_', array_filter([
+            'preenchido', $filtros['frota'] ?? null, $filtros['trem'] ?? null, $filtros['carro'] ?? null,
+        ]));
+
+        return response()->streamDownload(function () use ($importacao, $linhas): void {
+            $saida = fopen('php://output', 'wb');
+            // BOM: acentos e colunas corretas ao abrir no Excel (Windows).
+            fwrite($saida, "\xEF\xBB\xBF");
+            fputcsv($saida, $importacao->colunas(), ';');
+            foreach ($linhas as $linha) {
+                fputcsv($saida, $linha, ';');
+            }
+            fclose($saida);
+        }, 'SGRM_modelo_importacao_' . $sufixo . '.csv', [
             'Content-Type' => 'text/csv; charset=UTF-8',
         ]);
     }
