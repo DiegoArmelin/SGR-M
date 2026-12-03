@@ -7,6 +7,7 @@ use App\Models\InstalacaoMotor;
 use App\Models\InstalacaoRodeiro;
 use App\Models\Motor;
 use App\Models\MotivoRetirada;
+use App\Models\PendenciaEquipamento;
 use App\Models\Rodeiro;
 use App\Services\SubstituicaoEquipamentoService;
 use Illuminate\Http\RedirectResponse;
@@ -27,12 +28,39 @@ class MovimentacaoEquipamentoController extends Controller
         $eixo->load('carro.trem.frota');
         $instalacao = $this->instalacaoAtual($eixo, $tipo);
 
+        // Preenche o motivo somente quando ele pertence a uma pendência
+        // aberta da série que está instalada nesta mesma posição.
+        // Se houver várias, prevalece a de maior criticidade; em empate,
+        // a ocorrência mais recente. Motivos inativos não são sugeridos.
+        $equipamentoAtual = $instalacao?->{$tipo};
+        $motivos = MotivoRetirada::where('tipo_equipamento', $tipo)
+            ->where('ativo', true)->orderBy('descricao')->get();
+
+        $motivoSugeridoId = null;
+        if ($equipamentoAtual) {
+            $chaveEquipamento = $tipo === 'rodeiro' ? 'rodeiro_id' : 'motor_id';
+
+            $pendenciaPrioritaria = PendenciaEquipamento::query()
+                ->where('eixo_id', $eixo->id)
+                ->where($chaveEquipamento, $equipamentoAtual->id)
+                ->where('situacao', 'aberta')
+                ->whereNotNull('motivo_retirada_id')
+                ->whereIn('motivo_retirada_id', $motivos->pluck('id'))
+                ->orderByRaw("CASE prioridade WHEN 'critica' THEN 1 WHEN 'alta' THEN 2 WHEN 'media' THEN 3 WHEN 'baixa' THEN 4 ELSE 5 END")
+                ->orderByDesc('created_at')
+                ->orderByDesc('id')
+                ->first();
+
+            $motivoSugeridoId = $pendenciaPrioritaria?->motivo_retirada_id;
+        }
+
         return view('equipamentos.movimentar', [
             'eixo' => $eixo,
             'tipo' => $tipo,
             // Permite retornar à lista de pendências após realizar a troca.
             'origemPendencias' => $request->query('origem') === 'pendencias',
-            'atual' => $instalacao?->{$tipo},
+            'atual' => $equipamentoAtual,
+            'motivoSugeridoId' => $motivoSugeridoId,
             'dataInstalacao' => $instalacao?->data_instalacao?->format('Y-m-d'),
             // A lista contém somente itens do tipo solicitado com status em estoque.
             // A validação definitiva ocorre no serviço, durante a substituição.
@@ -41,8 +69,7 @@ class MovimentacaoEquipamentoController extends Controller
                 ->orderBy('numero_serie')
                 ->pluck('numero_serie'),
             // Apenas motivos ativos do tipo de equipamento escolhido.
-            'motivos' => MotivoRetirada::where('tipo_equipamento', $tipo)
-                ->where('ativo', true)->orderBy('descricao')->get(),
+            'motivos' => $motivos,
         ]);
     }
 
