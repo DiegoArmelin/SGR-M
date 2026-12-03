@@ -52,9 +52,12 @@
                     <option value="">Selecione</option>
                     {{-- Os motivos são consultados na tabela e filtrados por tipo no controller. --}}
                     @foreach($motivos as $motivo)
-                        <option value="{{ $motivo->id }}" @selected(old('motivo_retirada_id') == $motivo->id)>{{ $motivo->descricao }}</option>
+                        <option value="{{ $motivo->id }}" @selected((string) old('motivo_retirada_id', $motivoSugeridoId) === (string) $motivo->id)>{{ $motivo->descricao }}</option>
                     @endforeach
                 </select>
+                @if($motivoSugeridoId && old('motivo_retirada_id') === null)
+                    <small class="form-hint">Motivo sugerido com base na pendência aberta de maior prioridade do equipamento instalado. Você pode alterá-lo antes de confirmar.</small>
+                @endif
             </div>
             <div class="form-group">
                 <label class="form-label" for="observacoes">Observações (opcional)</label>
