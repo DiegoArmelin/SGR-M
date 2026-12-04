@@ -34,6 +34,14 @@ class UsuarioController extends Controller
     /** Valida identidade, perfil, confirmação da senha e e-mail único. */
     public function store(Request $request): RedirectResponse
     {
+        // Uniformiza o e-mail antes de verificar unicidade, evitando cadastros
+        // diferenciados somente por letras maiúsculas/minúsculas.
+        if (is_string($request->input('email'))) {
+            $request->merge([
+                'email' => mb_strtolower(trim($request->input('email'))),
+            ]);
+        }
+
         $dados = $request->validate([
             'name' => ['required', 'string', 'max:255'],
             'email' => ['required', 'string', 'email', 'max:255', Rule::unique('users', 'email')],
