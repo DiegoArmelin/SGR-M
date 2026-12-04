@@ -54,9 +54,11 @@ class TremController extends Controller
             return back()->withInput()->withErrors(['frota_id' => 'Selecione uma frota ativa.']);
         }
 
-        Trem::create($dados);
+        $trem = Trem::create($dados);
 
-        return redirect()->route('trens.index')->with('success', 'Trem cadastrado com sucesso.');
+        // Abre a edição para que os carros sejam adicionados em seguida.
+        return redirect()->to(route('trens.edit', $trem) . '#carros')
+            ->with('success_carros', 'Trem cadastrado com sucesso. Adicione os carros da composição abaixo.');
     }
 
     /** Exibe o formulário e preserva a frota atual na lista, mesmo se inativa. */
@@ -64,7 +66,14 @@ class TremController extends Controller
     {
         return view('trens.form', [
             'trem' => $trem,
-            'frotas' => Frota::where('ativa', true)->orWhereKey($trem->frota_id)->orderBy('codigo')->get(),
+            'frotas' => Frota::where('ativa', true)->orWhere('id', $trem->frota_id)->orderBy('codigo')->get(),
+            // Carros da composição, com total de eixos e de eixos com equipamento instalado.
+            'carros' => $trem->carros()->orderBy('posicao')->withCount([
+                'eixos',
+                'eixos as eixos_ocupados_count' => fn ($q) => $q->where(fn ($e) => $e
+                    ->whereHas('instalacoesRodeiros', fn ($i) => $i->whereNull('data_retirada'))
+                    ->orWhereHas('instalacoesMotores', fn ($i) => $i->whereNull('data_retirada'))),
+            ])->get(),
         ]);
     }
 

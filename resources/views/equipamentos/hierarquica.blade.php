@@ -226,13 +226,20 @@
                                         <div class="table-actions">
                                             <a class="btn btn-ghost btn-sm" href="{{ route('equipamentos.historico', $eixo) }}">Histórico</a>
                                             @if(auth()->user()->temPerfil('administrador', 'tecnico'))
+                                                {{-- Eixo vazio recebe a primeira instalação; ocupado segue pela substituição. --}}
                                                 @if($rodeiro)
                                                     <a class="btn btn-secondary btn-sm"
                                                        href="{{ route('equipamentos.movimentacao.create', ['eixo' => $eixo, 'tipo' => 'rodeiro']) }}">Trocar rodeiro</a>
+                                                @else
+                                                    <a class="btn btn-primary btn-sm"
+                                                       href="{{ route('equipamentos.instalacao.create', ['eixo' => $eixo, 'tipo' => 'rodeiro']) }}">Instalar rodeiro</a>
                                                 @endif
                                                 @if($motor)
                                                     <a class="btn btn-secondary btn-sm"
                                                        href="{{ route('equipamentos.movimentacao.create', ['eixo' => $eixo, 'tipo' => 'motor']) }}">Trocar motor</a>
+                                                @else
+                                                    <a class="btn btn-primary btn-sm"
+                                                       href="{{ route('equipamentos.instalacao.create', ['eixo' => $eixo, 'tipo' => 'motor']) }}">Instalar motor</a>
                                                 @endif
                                             @endif
                                         </div>

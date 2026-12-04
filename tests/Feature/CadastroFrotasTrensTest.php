@@ -47,7 +47,7 @@ class CadastroFrotasTrensTest extends TestCase
             'frota_id' => $frota->id,
             'codigo' => 'I01',
             'ativo' => 1,
-        ])->assertRedirect(route('trens.index'));
+        ])->assertRedirect(route('trens.edit', Trem::where('codigo', 'I01')->value('id')) . '#carros');
 
         $this->assertDatabaseHas('trens', ['codigo' => 'I01', 'frota_id' => $frota->id]);
     }
@@ -97,5 +97,21 @@ class CadastroFrotasTrensTest extends TestCase
 
         $this->actingAs($usuario)->get(route('trens.index', ['frota_id' => $a->id]))
             ->assertOk()->assertSee('A01')->assertDontSee('B01');
+    }
+
+    /** A edição lista as frotas ativas e mantém a frota atual, mesmo inativa. */
+    public function test_edicao_de_trem_lista_frotas_ativas_e_a_atual(): void
+    {
+        $admin = User::factory()->create(['perfil' => 'administrador']);
+        Frota::create(['codigo' => 'ATIVA', 'ativa' => true]);
+        Frota::create(['codigo' => 'OUTRA_INATIVA', 'ativa' => false]);
+        $inativa = Frota::create(['codigo' => 'ATUAL_INATIVA', 'ativa' => false]);
+        $trem = Trem::create(['frota_id' => $inativa->id, 'codigo' => 'T01', 'ativo' => true]);
+
+        $this->actingAs($admin)->get(route('trens.edit', $trem))
+            ->assertOk()
+            ->assertSee('ATIVA')
+            ->assertSee('ATUAL_INATIVA')
+            ->assertDontSee('OUTRA_INATIVA');
     }
 }

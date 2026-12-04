@@ -21,6 +21,85 @@ use InvalidArgumentException;
  */
 class SubstituicaoEquipamentoService
 {
+    /**
+     * Primeira instalação em um eixo vazio (sem equipamento ativo do tipo).
+     * Não há retirada: apenas cria o vínculo e marca o equipamento como
+     * instalado, com as mesmas proteções de estoque da substituição.
+     */
+    public function instalar(
+        Eixo $eixo,
+        string $tipo,
+        string $serie,
+        string $data,
+        ?string $observacoes = null
+    ): void {
+        if (!in_array($tipo, ['rodeiro', 'motor'], true)) {
+            throw new InvalidArgumentException('Tipo de equipamento desconhecido.');
+        }
+
+        DB::transaction(function () use ($eixo, $tipo, $serie, $data, $observacoes): void {
+            // Mesmo bloqueio da substituição: duas instalações simultâneas no eixo
+            // não podem ver o eixo vazio ao mesmo tempo.
+            $eixo = Eixo::query()->with('carro.trem')->whereKey($eixo->id)->lockForUpdate()->firstOrFail();
+
+            $isRodeiro = $tipo === 'rodeiro';
+            $model = $isRodeiro ? Rodeiro::class : Motor::class;
+            $instalacaoModel = $isRodeiro ? InstalacaoRodeiro::class : InstalacaoMotor::class;
+            $fk = $isRodeiro ? 'rodeiro_id' : 'motor_id';
+
+            if (!$eixo->ativo || !$eixo->carro->ativo) {
+                throw ValidationException::withMessages([
+                    'eixo' => 'Não é possível instalar em um eixo ou carro inativo.',
+                ]);
+            }
+
+            if ($instalacaoModel::query()->where('eixo_id', $eixo->id)
+                ->whereNull('data_retirada')->lockForUpdate()->exists()) {
+                throw ValidationException::withMessages([
+                    'eixo' => 'Este eixo já possui ' . ($isRodeiro ? 'rodeiro' : 'motor') . ' instalado. Use a substituição.',
+                ]);
+            }
+
+            $equipamento = $model::query()->where('numero_serie', $serie)->lockForUpdate()->first();
+            if (!$equipamento) {
+                throw ValidationException::withMessages([
+                    'numero_serie_entrada' => 'Número de série não cadastrado.',
+                ]);
+            }
+
+            if ($equipamento->status !== 'estoque') {
+                throw ValidationException::withMessages([
+                    'numero_serie_entrada' => 'O equipamento informado não está em estoque.',
+                ]);
+            }
+
+            if ($instalacaoModel::query()->where($fk, $equipamento->id)
+                ->whereNull('data_retirada')->exists()) {
+                throw ValidationException::withMessages([
+                    'numero_serie_entrada' => 'O equipamento já possui uma instalação ativa.',
+                ]);
+            }
+
+            // Se o eixo já teve esse tipo instalado, a nova instalação não pode
+            // ser anterior à última retirada, mantendo o histórico coerente.
+            $ultimaRetirada = $instalacaoModel::query()->where('eixo_id', $eixo->id)->max('data_retirada');
+            if ($ultimaRetirada && $data < substr((string) $ultimaRetirada, 0, 10)) {
+                throw ValidationException::withMessages([
+                    'data_instalacao' => 'A instalação não pode ser anterior à última retirada neste eixo.',
+                ]);
+            }
+
+            $instalacaoModel::create([
+                'eixo_id' => $eixo->id,
+                $fk => $equipamento->id,
+                'data_instalacao' => $data,
+                'observacoes' => $observacoes ?: 'Instalação registrada em eixo vazio no SGR-M.',
+            ]);
+
+            $equipamento->update(['status' => 'instalado']);
+        }, 3);
+    }
+
     public function substituir(
         Eixo $eixo,
         string $tipo,

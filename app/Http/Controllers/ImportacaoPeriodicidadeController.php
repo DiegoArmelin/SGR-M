@@ -135,7 +135,8 @@ class ImportacaoPeriodicidadeController extends Controller
             fwrite($saida, "\xEF\xBB\xBF");
             fputcsv($saida, $importacao->colunas(), ';');
             foreach ($linhas as $linha) {
-                fputcsv($saida, $linha, ';');
+                // Cada célula vai como texto para o Excel manter o formato aceito.
+                fputcsv($saida, array_map([$importacao, 'celulaTextoExcel'], $linha), ';');
             }
             fclose($saida);
         }, 'SGRM_modelo_importacao_' . $sufixo . '.csv', [

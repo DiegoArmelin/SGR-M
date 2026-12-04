@@ -78,7 +78,7 @@ class ImportacaoPeriodicidadeCsvService
 
                 $linha = [];
                 foreach (self::COLUNAS as $nome) {
-                    $linha[$nome] = trim((string) $valores[$indices[$nome]]);
+                    $linha[$nome] = $this->valorCelula((string) $valores[$indices[$nome]]);
                 }
 
                 if ($linha['frota'] === '' || $linha['trem'] === ''
@@ -102,19 +102,7 @@ class ImportacaoPeriodicidadeCsvService
                     $linha[$campo] = $this->numero($linha[$campo], $campo, $linhaNumero);
                 }
 
-                $data = $linha['data_atualizacao'];
-                if (!preg_match('/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/D', $data)) {
-                    $this->falhar("Linha {$linhaNumero}: data inválida; formato AAAA-MM-DD HH:MM:SS.");
-                }
-                try {
-                    $instante = Carbon::createFromFormat('!Y-m-d H:i:s', $data);
-                } catch (\Exception $e) {
-                    $this->falhar("Linha {$linhaNumero}: data inexistente.");
-                }
-                if (!$instante || $instante->format('Y-m-d H:i:s') !== $data) {
-                    $this->falhar("Linha {$linhaNumero}: data inexistente.");
-                }
-                $linha['data_atualizacao'] = $instante;
+                $linha['data_atualizacao'] = $this->data($linha['data_atualizacao'], $linhaNumero);
                 $linha['linha_csv'] = $linhaNumero;
                 $linhas[] = $linha;
             }
@@ -274,7 +262,6 @@ class ImportacaoPeriodicidadeCsvService
         $resultado[$rodeiro ? 'rodeiros_atualizados' : 'motores_atualizados']++;
     }
 
-    /** Validação de formato, sem impor limites específicos do CSV de teste. */
     /** Ordem oficial das colunas, usada também no arquivo modelo. */
     public function colunas(): array
     {
@@ -318,6 +305,52 @@ class ImportacaoPeriodicidadeCsvService
                 $l->serie_rodeiro, $formatar($l->diametro_lr), $formatar($l->diametro_lo), $formatar($l->periodicidade),
                 $l->serie_motor, $formatar($l->periodicidade_motor), $data,
             ]);
+    }
+
+    /**
+     * Célula do modelo protegida como texto no Excel: ="valor".
+     * Sem isso o Excel converte a data (ex.: 04/12/2026 10:00), remove zeros
+     * à esquerda e altera decimais ao salvar, e o arquivo deixa de ser aceito.
+     * Ao salvar como CSV, o Excel grava apenas o valor exibido.
+     */
+    public function celulaTextoExcel(string $valor): string
+    {
+        return $valor === '' ? '' : '="' . str_replace('"', '""', $valor) . '"';
+    }
+
+    /** Valor da célula, aceitando também o modelo baixado sem edição (="valor"). */
+    private function valorCelula(string $valor): string
+    {
+        $valor = trim($valor);
+        if (preg_match('/^="(.*)"$/sD', $valor, $partes)) {
+            $valor = trim(str_replace('""', '"', $partes[1]));
+        }
+        return $valor;
+    }
+
+    /**
+     * Data da medição. Além do formato oficial (AAAA-MM-DD HH:MM:SS), aceita
+     * o formato em que o Excel em português grava datas ao salvar o CSV
+     * (DD/MM/AAAA HH:MM, com ou sem segundos). Sem horário, vale 00:00:00.
+     */
+    private function data(string $valor, int $linha): Carbon
+    {
+        if (preg_match('/^(\d{4})-(\d{2})-(\d{2})(?: (\d{2}):(\d{2})(?::(\d{2}))?)?$/D', $valor, $p)) {
+            [$ano, $mes, $dia] = [(int) $p[1], (int) $p[2], (int) $p[3]];
+        } elseif (preg_match('/^(\d{1,2})\/(\d{1,2})\/(\d{4})(?: (\d{1,2}):(\d{2})(?::(\d{2}))?)?$/D', $valor, $p)) {
+            [$dia, $mes, $ano] = [(int) $p[1], (int) $p[2], (int) $p[3]];
+        } else {
+            $this->falhar("Linha {$linha}: data inválida; use AAAA-MM-DD HH:MM:SS ou DD/MM/AAAA HH:MM.");
+        }
+
+        $hora = (int) ($p[4] ?? 0);
+        $minuto = (int) ($p[5] ?? 0);
+        $segundo = (int) ($p[6] ?? 0);
+        if (!checkdate($mes, $dia, $ano) || $hora > 23 || $minuto > 59 || $segundo > 59) {
+            $this->falhar("Linha {$linha}: data inexistente.");
+        }
+
+        return Carbon::create($ano, $mes, $dia, $hora, $minuto, $segundo);
     }
 
     private function numero(string $valor, string $campo, int $linha): string

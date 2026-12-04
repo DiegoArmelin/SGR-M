@@ -38,7 +38,7 @@
         @endif
 
         <h2>Estrutura do CSV</h2>
-        <p>Use codificação UTF-8 e as onze colunas abaixo, separadas por ponto e vírgula. A data deve ter o formato <code>AAAA-MM-DD HH:MM:SS</code>.</p>
+        <p>Use codificação UTF-8 e as onze colunas abaixo, separadas por ponto e vírgula. A data pode ter o formato <code>AAAA-MM-DD HH:MM:SS</code> ou <code>DD/MM/AAAA HH:MM</code>, que é como o Excel salva as datas.</p>
         <pre style="padding:14px;background:#f1f5f9;border-radius:6px;overflow-x:auto;font-size:12px">frota;trem;carro;posicao;serie_rodeiro;diametro_lr;diametro_lo;periodicidade;serie_motor;periodicidade_motor;data_atualizacao
 I;I01;I011;1;RD-SIM-0112648;829.10;829.50;95.50;MT-SIM-0112648;102.00;2026-11-23 12:00:00</pre>
 
@@ -68,7 +68,8 @@ I;I01;I011;1;RD-SIM-0112648;829.10;829.50;95.50;MT-SIM-0112648;102.00;2026-11-23
                 </div>
                 <p class="import-muted" style="margin:0 0 12px">
                     Sem filtros, inclui todas as posições com rodeiro e motor instalados. Campos de condição vazios precisam ser preenchidos antes de importar.
-                    Arquivo separado por ponto e vírgula, em UTF-8, pronto para abrir no Excel.
+                    Arquivo separado por ponto e vírgula, em UTF-8, pronto para abrir no Excel: as células vêm como texto, então a data e os decimais
+                    aparecem exatamente no formato aceito. A data também pode ser digitada no Excel normalmente (ex.: <code>04/12/2026 10:00</code>); depois salve como CSV.
                 </p>
             </form>
         </div>

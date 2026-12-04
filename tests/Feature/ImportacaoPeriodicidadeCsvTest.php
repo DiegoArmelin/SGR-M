@@ -101,6 +101,25 @@ class ImportacaoPeriodicidadeCsvTest extends TestCase
             $r['primeiro']->fresh()->data_atualizacao_condicao->format('Y-m-d H:i:s'));
     }
 
+    /** CSV salvo pelo Excel em português grava a data como DD/MM/AAAA HH:MM. */
+    public function test_aceita_data_no_formato_salvo_pelo_excel(): void
+    {
+        $r = $this->preparar();
+        $this->actingAs($this->administrador())->post(route('importacoes.periodicidade.store'), [
+            'arquivo' => $this->csv(
+                "I;I01;I011;1;RD-001;773.53;772.97;58.26;MT-001;111.30;23/11/2026 12:00\n"
+                . "I;I01;I011;2;RD-002;773.53;772.97;58.26;MT-002;111.30;5/12/2026 8:30:15\n"
+            ),
+        ])->assertRedirect(route('importacoes.periodicidade.create'))
+          ->assertSessionHasNoErrors();
+
+        $this->assertSame('2026-11-23 12:00:00',
+            $r['primeiro']->fresh()->data_atualizacao_condicao->format('Y-m-d H:i:s'));
+        $this->assertSame('2026-12-05 08:30:15',
+            $r['motor2']->fresh()->data_atualizacao_condicao->format('Y-m-d H:i:s'));
+        $this->assertSame('773.53', $r['primeiro']->fresh()->diametro_lr);
+    }
+
     public function test_ignora_medicao_anterior_ou_igual_sem_alterar_valores(): void
     {
         $r = $this->preparar();
@@ -186,6 +205,9 @@ class ImportacaoPeriodicidadeCsvTest extends TestCase
         foreach ([
             "I;I01;I011;1;RD-001;abc;820;90;MT-001;107.00;2026-11-21 12:00:00\n",
             "I;I01;I011;1;RD-001;820;820;90;MT-001;107.00;2026-02-30 12:00:00\n",
+            "I;I01;I011;1;RD-001;820;820;90;MT-001;107.00;30/02/2026 12:00\n",
+            "I;I01;I011;1;RD-001;820;820;90;MT-001;107.00;21/11/2026 25:00\n",
+            "I;I01;I011;1;RD-001;820;820;90;MT-001;107.00;11-21-2026 12:00\n",
             "I;I01;I011;1;RD-001;820;820;90;MT-001;107.00;2026-11-21 12:00:00\n"
                 . "I;I01;I011;2;RD-001;820;820;90;MT-001;107.00;2026-11-21 12:00:00\n",
         ] as $conteudo) {
