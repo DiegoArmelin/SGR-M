@@ -7,6 +7,7 @@ use App\Http\Controllers\ConsultaHierarquicaController;
 use App\Http\Controllers\EquipamentoController;
 use App\Http\Controllers\FrotaController;
 use App\Http\Controllers\UsuarioController;
+use App\Http\Controllers\CarroController;
 use App\Http\Controllers\TremController;
 use App\Http\Controllers\MovimentacaoEquipamentoController;
 use App\Http\Controllers\PendenciaEquipamentoController;
@@ -104,6 +105,11 @@ Route::middleware('auth')->group(function () {
             ->name('equipamentos.movimentacao.create');
         Route::post('/eixos/{eixo}/substituir/{tipo}', [MovimentacaoEquipamentoController::class, 'store'])
             ->name('equipamentos.movimentacao.store');
+        // Primeira instalação em eixo vazio (carros novos ou posições sem equipamento).
+        Route::get('/eixos/{eixo}/instalar/{tipo}', [MovimentacaoEquipamentoController::class, 'instalarForm'])
+            ->name('equipamentos.instalacao.create');
+        Route::post('/eixos/{eixo}/instalar/{tipo}', [MovimentacaoEquipamentoController::class, 'instalar'])
+            ->name('equipamentos.instalacao.store');
     });
 
     // Gestão de pendências: consulta, cadastro e resolução para os três perfis.
@@ -162,6 +168,11 @@ Route::middleware('auth')->group(function () {
         Route::get('/trens/{trem}/editar', [TremController::class, 'edit'])->name('trens.edit');
         Route::put('/trens/{trem}', [TremController::class, 'update'])->name('trens.update');
         Route::delete('/trens/{trem}', [TremController::class, 'destroy'])->name('trens.destroy');
+        // Carros do trem (com seus eixos), gerenciados na edição do trem.
+        Route::post('/trens/{trem}/carros', [CarroController::class, 'store'])->name('carros.store');
+        Route::post('/trens/{trem}/carros/gerar', [CarroController::class, 'gerar'])->name('carros.gerar');
+        Route::put('/carros/{carro}', [CarroController::class, 'update'])->name('carros.update');
+        Route::delete('/carros/{carro}', [CarroController::class, 'destroy'])->name('carros.destroy');
     });
 
     // Encerrar sessão.

@@ -60,6 +60,21 @@ class ModeloImportacaoCsvTest extends TestCase
         return array_values(array_filter(explode("\n", substr($conteudo, 3))));
     }
 
+    /**
+     * Simula abrir o CSV no Excel e salvá-lo de novo como CSV: cada célula
+     * ="valor" é gravada apenas com o valor exibido.
+     *
+     * @param array<int, string> $linhas
+     * @return array<int, string>
+     */
+    private function salvarNoExcel(array $linhas): array
+    {
+        return array_map(fn ($linha) => implode(';', array_map(
+            fn ($celula) => preg_replace('/^="(.*)"$/sD', '$1', $celula),
+            str_getcsv($linha, ';', '"', '\\')
+        )), $linhas);
+    }
+
     public function test_somente_administrador_baixa_o_modelo(): void
     {
         $this->get(route('importacoes.periodicidade.modelo'))->assertRedirect(route('login'));
@@ -86,19 +101,42 @@ class ModeloImportacaoCsvTest extends TestCase
 
         $todos = $this->baixar([]);
         $this->assertCount(5, $todos);
-        $this->assertStringStartsWith('I;I01;I011;1;RD-I01-1;800.00;801.00;50.00;MT-I01-1;40.00;', $todos[1]);
+        // Células protegidas como texto para o Excel não converter data e decimais.
+        $this->assertStringStartsWith('"=""I""";"=""I01""";"=""I011""";"=""1""";"=""RD-I01-1""";"=""800.00""";', $todos[1]);
+        $this->assertMatchesRegularExpression('/;"=""\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}"""$/', $todos[1]);
 
-        $frotaJ = $this->baixar(['frota' => 'J']);
+        // Depois de aberto e salvo no Excel, fica exatamente no formato aceito.
+        $salvo = $this->salvarNoExcel($todos);
+        $this->assertSame(self::CABECALHO, $salvo[0]);
+        $this->assertMatchesRegularExpression(
+            '/^I;I01;I011;1;RD-I01-1;800\.00;801\.00;50\.00;MT-I01-1;40\.00;\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/D',
+            $salvo[1]
+        );
+
+        $frotaJ = $this->salvarNoExcel($this->baixar(['frota' => 'J']));
         $this->assertCount(3, $frotaJ);
         $this->assertStringStartsWith('J;J26;', $frotaJ[1]);
+    }
+
+    public function test_modelo_baixado_sem_edicao_tambem_e_aceito(): void
+    {
+        $this->actingAs(User::factory()->create(['perfil' => 'administrador']));
+
+        $linhas = $this->baixar(['trem' => 'J26']);
+        $arquivo = UploadedFile::fake()->createWithContent('modelo.csv', "\xEF\xBB\xBF" . implode("\n", $linhas));
+        $this->post(route('importacoes.periodicidade.store'), ['arquivo' => $arquivo])
+            ->assertRedirect()->assertSessionHasNoErrors();
+
+        $motor = Motor::where('numero_serie', 'MT-J26-1')->first();
+        $this->assertTrue($motor->data_atualizacao_condicao->greaterThan('2026-01-01 00:00:00'));
     }
 
     public function test_modelo_baixado_pode_ser_editado_e_importado(): void
     {
         $this->actingAs(User::factory()->create(['perfil' => 'administrador']));
 
-        $linhas = $this->baixar(['trem' => 'I01']);
-        // Simula a pessoa ajustando a medição do primeiro rodeiro.
+        $linhas = $this->salvarNoExcel($this->baixar(['trem' => 'I01']));
+        // Simula a pessoa ajustando no Excel a medição do primeiro rodeiro.
         $linhas[1] = str_replace(';800.00;801.00;50.00;', ';790.25;791.00;101.50;', $linhas[1]);
 
         $arquivo = UploadedFile::fake()->createWithContent('modelo.csv', implode("\n", $linhas));

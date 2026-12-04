@@ -126,6 +126,54 @@ class MovimentacaoEquipamentoController extends Controller
         ])->with('success', 'Substituição registrada com sucesso.');
     }
 
+    /** Formulário de primeira instalação em eixo sem equipamento do tipo. */
+    public function instalarForm(Eixo $eixo, string $tipo): View
+    {
+        abort_unless(in_array($tipo, ['rodeiro', 'motor'], true), 404);
+
+        $eixo->load('carro.trem.frota');
+
+        return view('equipamentos.instalar', [
+            'eixo' => $eixo,
+            'tipo' => $tipo,
+            'atual' => $this->instalacaoAtual($eixo, $tipo)?->{$tipo},
+            'equipamentosEstoque' => ($tipo === 'rodeiro' ? Rodeiro::query() : Motor::query())
+                ->where('status', 'estoque')
+                ->orderBy('numero_serie')
+                ->pluck('numero_serie'),
+        ]);
+    }
+
+    public function instalar(
+        Request $request,
+        Eixo $eixo,
+        string $tipo,
+        SubstituicaoEquipamentoService $service
+    ): RedirectResponse {
+        abort_unless(in_array($tipo, ['rodeiro', 'motor'], true), 404);
+
+        $dados = $request->validate([
+            'numero_serie_entrada' => ['nullable', 'string', 'max:50', 'required_without:numero_serie_estoque'],
+            'numero_serie_estoque' => ['nullable', 'string', 'max:50', 'required_without:numero_serie_entrada'],
+            'data_instalacao' => ['required', 'date_format:Y-m-d', 'before_or_equal:today'],
+            'observacoes' => ['nullable', 'string', 'max:1000'],
+        ]);
+
+        // Mesma regra da substituição: a série digitada prevalece sobre a lista.
+        $serie = trim($dados['numero_serie_entrada'] ?? '');
+        if ($serie === '') {
+            $serie = trim($dados['numero_serie_estoque'] ?? '');
+        }
+
+        $service->instalar($eixo, $tipo, $serie, $dados['data_instalacao'], $dados['observacoes'] ?? null);
+
+        return redirect()->route('equipamentos.hierarquica', [
+            'frota_id' => $eixo->carro->trem->frota_id,
+            'trem_id' => $eixo->carro->trem_id,
+            'carro_id' => $eixo->carro_id,
+        ])->with('success', ucfirst($tipo) . " {$serie} instalado no eixo {$eixo->numero} do carro {$eixo->carro->codigo}.");
+    }
+
     private function instalacaoAtual(Eixo $eixo, string $tipo): InstalacaoRodeiro|InstalacaoMotor|null
     {
         // Somente a instalação sem data de retirada representa o equipamento atual.
