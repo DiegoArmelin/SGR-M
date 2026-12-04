@@ -640,7 +640,7 @@
             $administrador = auth()->user()->temPerfil('administrador');
             $consultaAtiva = request()->routeIs('equipamentos.index', 'equipamentos.hierarquica', 'equipamentos.historico');
             $administracaoAtiva = $administrador && request()->routeIs(
-                'frotas.*', 'trens.*', 'importacoes.*', 'equipamentos.create', 'equipamentos.edit'
+                'frotas.*', 'trens.*', 'importacoes.*', 'usuarios.*', 'equipamentos.create', 'equipamentos.edit'
             );
         @endphp
 
@@ -705,6 +705,11 @@
                             </summary>
                             <div class="nav-dropdown nav-dropdown-right">
                                 <div class="nav-dropdown-title">Cadastros</div>
+                                <a href="{{ route('usuarios.index') }}"
+                                    class="{{ request()->routeIs('usuarios.*') ? 'active' : '' }}">
+                                    Usuários
+                                    <small>Listar e cadastrar acessos por perfil</small>
+                                </a>
                                 <a href="{{ route('frotas.index') }}"
                                     class="{{ request()->routeIs('frotas.*') ? 'active' : '' }}">
                                     Frotas

@@ -6,6 +6,7 @@ use App\Http\Controllers\ConsultaEquipamentosController;
 use App\Http\Controllers\ConsultaHierarquicaController;
 use App\Http\Controllers\EquipamentoController;
 use App\Http\Controllers\FrotaController;
+use App\Http\Controllers\UsuarioController;
 use App\Http\Controllers\TremController;
 use App\Http\Controllers\MovimentacaoEquipamentoController;
 use App\Http\Controllers\PendenciaEquipamentoController;
@@ -139,6 +140,11 @@ Route::middleware('auth')->group(function () {
 
     // Cadastros: somente administrador, com rotas estáticas antes das parametrizadas.
     Route::middleware('perfil:administrador')->group(function () {
+        // Administração de usuários: somente consulta e cadastro, sem edição/exclusão.
+        Route::get('/usuarios', [UsuarioController::class, 'index'])->name('usuarios.index');
+        Route::get('/usuarios/criar', [UsuarioController::class, 'create'])->name('usuarios.create');
+        Route::post('/usuarios', [UsuarioController::class, 'store'])->name('usuarios.store');
+
         Route::get('/frotas/criar', [FrotaController::class, 'create'])->name('frotas.create');
         Route::post('/frotas', [FrotaController::class, 'store'])->name('frotas.store');
         Route::get('/frotas/{frota}/editar', [FrotaController::class, 'edit'])->name('frotas.edit');
