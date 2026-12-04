@@ -174,6 +174,8 @@ return [
         'arquivo' => 'arquivo CSV',
         'carro_id' => 'carro',
         'codigo' => 'código',
+        'data_atualizacao_condicao' => 'data da condição',
+        'data_instalacao' => 'data da instalação',
         'data_movimentacao' => 'data da substituição',
         'descricao' => 'descrição',
         'eixo_id' => 'eixo',
@@ -195,6 +197,16 @@ return [
         'status' => 'situação cadastral',
         'tipo' => 'tipo de equipamento',
         'trem_id' => 'trem',
+    ],
+
+    /*
+    | Valores exibidos nas mensagens: datas relativas usadas como limite
+    | ("before_or_equal:today") aparecem em português.
+    */
+    'values' => [
+        'data_atualizacao_condicao' => ['now' => 'agora', 'today' => 'hoje'],
+        'data_instalacao' => ['today' => 'hoje'],
+        'data_movimentacao' => ['today' => 'hoje'],
     ],
 
 ];

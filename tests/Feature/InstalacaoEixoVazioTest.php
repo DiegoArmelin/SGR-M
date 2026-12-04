@@ -109,7 +109,7 @@ class InstalacaoEixoVazioTest extends TestCase
         $this->instalar('rodeiro', ['numero_serie_entrada' => 'RD-NAO-EXISTE'])->assertSessionHasErrors('numero_serie_entrada');
         $this->instalar('rodeiro', [])->assertSessionHasErrors('numero_serie_entrada');
         $this->instalar('rodeiro', ['numero_serie_entrada' => 'RD-MANUT', 'data_instalacao' => now()->addDay()->format('Y-m-d')])
-            ->assertSessionHasErrors('data_instalacao');
+            ->assertSessionHasErrors(['data_instalacao' => 'O campo data da instalação deve ser uma data anterior ou igual a hoje.']);
 
         $this->assertSame(0, InstalacaoRodeiro::count());
     }
