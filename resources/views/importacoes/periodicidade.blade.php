@@ -30,6 +30,9 @@
                 {{ session('success') }}
             </p>
         @endif
+        @if(session('aviso'))
+            <div class="alert-info" role="status">{{ session('aviso') }}</div>
+        @endif
         @if($errors->any())
             <div class="alert-error">
                 <strong>Nenhuma atualização foi aplicada.</strong>
@@ -42,7 +45,7 @@
         <pre style="padding:14px;background:#f1f5f9;border-radius:6px;overflow-x:auto;font-size:12px">frota;trem;carro;posicao;serie_rodeiro;diametro_lr;diametro_lo;periodicidade;serie_motor;periodicidade_motor;data_atualizacao
 I;I01;I011;1;RD-SIM-0112648;829.10;829.50;95.50;MT-SIM-0112648;102.00;2026-11-23 12:00:00</pre>
 
-        <p><strong>Regras de importação:</strong> o sistema confirma que a frota, o trem, o carro e o eixo existem e que as séries correspondem ao rodeiro e motor instalados naquela posição. Cada equipamento recebe seus próprios dados somente quando a data do CSV for mais recente que sua última atualização. Divergências são registradas por tipo.</p>
+        <p><strong>Regras de importação:</strong> o sistema confirma que a frota, o trem, o carro e o eixo existem e que as séries correspondem ao rodeiro e motor instalados naquela posição. Cada equipamento recebe seus próprios dados somente quando a data do CSV for mais recente que sua última atualização. Campos de condição vazios mantêm o valor atual. Divergências são registradas por tipo.</p>
         <p>Se existir cabeçalho incorreto, uma série desconhecida, uma posição inexistente ou valor inválido, a importação inteira será recusada. O limite é de 2 MB e 10.000 linhas por arquivo.</p>
 
         {{-- Downloads do arquivo modelo no formato exato aceito pela importação. --}}
@@ -67,7 +70,7 @@ I;I01;I011;1;RD-SIM-0112648;829.10;829.50;95.50;MT-SIM-0112648;102.00;2026-11-23
                     </div>
                 </div>
                 <p class="import-muted" style="margin:0 0 12px">
-                    Sem filtros, inclui todas as posições com rodeiro e motor instalados. Campos de condição vazios precisam ser preenchidos antes de importar.
+                    Sem filtros, inclui todas as posições com rodeiro e motor instalados. Campos de condição vazios (equipamentos ainda sem medição) mantêm o valor atual na importação.
                     Arquivo separado por ponto e vírgula, em UTF-8, pronto para abrir no Excel: as células vêm como texto, então a data e os decimais
                     aparecem exatamente no formato aceito. A data também pode ser digitada no Excel normalmente (ex.: <code>04/12/2026 10:00</code>); depois salve como CSV.
                 </p>
@@ -130,10 +133,10 @@ I;I01;I011;1;RD-SIM-0112648;829.10;829.50;95.50;MT-SIM-0112648;102.00;2026-11-23
                                     <td>{{ $item['trem'] }}</td>
                                     <td>{{ $item['carro'] }}-{{ $item['posicao'] }}</td>
                                     <td>{{ $item['serie_rodeiro'] }}</td>
-                                    <td>{{ $item['diametro_lr'] }} / {{ $item['diametro_lo'] }}</td>
-                                    <td>{{ $item['periodicidade'] }}%</td>
+                                    <td>{{ $item['diametro_lr'] ?? '—' }} / {{ $item['diametro_lo'] ?? '—' }}</td>
+                                    <td>{{ isset($item['periodicidade']) ? $item['periodicidade'] . '%' : '—' }}</td>
                                     <td>{{ $item['serie_motor'] ?? '—' }}</td>
-                                    <td>{{ $item['periodicidade_motor'] ?? '—' }}%</td>
+                                    <td>{{ isset($item['periodicidade_motor']) ? $item['periodicidade_motor'] . '%' : '—' }}</td>
                                     <td>{{ $item['data_atualizacao'] }}</td>
                                     @foreach(['rodeiro','motor'] as $equipamentoTipo)
                                         @php $atualizado = ($item['status_' . $equipamentoTipo] ?? '') === 'atualizado'; @endphp

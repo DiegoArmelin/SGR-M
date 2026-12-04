@@ -197,6 +197,39 @@ class ImportacaoPeriodicidadeCsvTest extends TestCase
         $this->assertNull($r['primeiro']->fresh()->periodicidade);
     }
 
+    /** Campo vazio mantém o valor atual; equipamento sem nenhum valor é ignorado. */
+    public function test_campos_vazios_mantem_valor_atual(): void
+    {
+        $r = $this->preparar();
+        $r['primeiro']->update(['diametro_lr' => 810, 'diametro_lo' => 811, 'periodicidade' => 40]);
+        $r['motor2']->update(['periodicidade' => 30, 'data_atualizacao_condicao' => '2026-01-01 00:00:00']);
+
+        $this->actingAs($this->administrador())->post(route('importacoes.periodicidade.store'), [
+            'arquivo' => $this->csv(
+                // Rodeiro 1: só o diâmetro LO informado. Motor 1 sem medição: vazio.
+                "I;I01;I011;1;RD-001;;805.50;;MT-001;;2026-11-21 12:00:00\n"
+                // Rodeiro 2 sem nenhuma medição; motor 2 atualiza a periodicidade.
+                . "I;I01;I011;2;RD-002;;;;MT-002;55;2026-11-21 12:00:00\n"
+            ),
+        ])->assertSessionHasNoErrors()->assertSessionHas('success');
+
+        $primeiro = $r['primeiro']->fresh();
+        $this->assertSame('810.00', $primeiro->diametro_lr);
+        $this->assertSame('805.50', $primeiro->diametro_lo);
+        $this->assertSame('40.00', $primeiro->periodicidade);
+        $this->assertSame('2026-11-21 12:00:00', $primeiro->data_atualizacao_condicao->format('Y-m-d H:i:s'));
+
+        // Sem nenhum valor, a condição e a data ficam como estavam.
+        $this->assertNull($r['segundo']->fresh()->diametro_lr);
+        $this->assertNull($r['segundo']->fresh()->data_atualizacao_condicao);
+        $this->assertNull($r['motor1']->fresh()->data_atualizacao_condicao);
+        $this->assertSame('55.00', $r['motor2']->fresh()->periodicidade);
+
+        $this->get(route('importacoes.periodicidade.create'))
+            ->assertSee('Condição atualizada; campos vazios mantidos.')
+            ->assertSee('Nenhum valor informado; condição mantida.');
+    }
+
     public function test_dados_invalidos_ou_duplicados_sao_rejeitados(): void
     {
         $r = $this->preparar();
@@ -273,8 +306,12 @@ class ImportacaoPeriodicidadeCsvTest extends TestCase
         $this->preparar();
         $admin = $this->administrador();
 
+        // Sem importação na sessão: volta à tela com aviso, sem página de erro.
         $this->actingAs($admin)->get(route('importacoes.periodicidade.exportar'))
-            ->assertNotFound();
+            ->assertRedirect(route('importacoes.periodicidade.create'))
+            ->assertSessionHas('aviso');
+        $this->get(route('importacoes.periodicidade.create'))
+            ->assertOk()->assertSee('O relatório da importação não está disponível');
 
         $this->post(route('importacoes.periodicidade.store'), [
             'arquivo' => $this->csv(

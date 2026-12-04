@@ -98,8 +98,9 @@ class ImportacaoPeriodicidadeCsvService
                     $series[$tipo][$serie] = true;
                 }
 
+                // Campo vazio = manter o valor atual (ex.: equipamento ainda sem medição).
                 foreach (['diametro_lr','diametro_lo','periodicidade','periodicidade_motor'] as $campo) {
-                    $linha[$campo] = $this->numero($linha[$campo], $campo, $linhaNumero);
+                    $linha[$campo] = $linha[$campo] === '' ? null : $this->numero($linha[$campo], $campo, $linhaNumero);
                 }
 
                 $linha['data_atualizacao'] = $this->data($linha['data_atualizacao'], $linhaNumero);
@@ -239,6 +240,17 @@ class ImportacaoPeriodicidadeCsvService
             return;
         }
 
+        // Somente os campos preenchidos são aplicados; vazios mantêm o valor atual.
+        $valores = array_filter($rodeiro
+            ? ['diametro_lr' => $linha['diametro_lr'], 'diametro_lo' => $linha['diametro_lo'], 'periodicidade' => $linha['periodicidade']]
+            : ['periodicidade' => $linha['periodicidade_motor']], fn ($v) => $v !== null);
+
+        if (!$valores) {
+            $detalhe['status_' . $tipo] = 'ignorado_vazio';
+            $detalhe['motivo_' . $tipo] = 'Nenhum valor informado; condição mantida.';
+            return;
+        }
+
         if ($equipamento->data_atualizacao_condicao
             && !$linha['data_atualizacao']->greaterThan($equipamento->data_atualizacao_condicao)) {
             $detalhe['status_' . $tipo] = 'ignorado_data';
@@ -247,18 +259,11 @@ class ImportacaoPeriodicidadeCsvService
             return;
         }
 
-        $atributos = [
-            'periodicidade' => $linha[$rodeiro ? 'periodicidade' : 'periodicidade_motor'],
-            'data_atualizacao_condicao' => $linha['data_atualizacao'],
-        ];
-        if ($rodeiro) {
-            $atributos['diametro_lr'] = $linha['diametro_lr'];
-            $atributos['diametro_lo'] = $linha['diametro_lo'];
-        }
-
-        $equipamento->update($atributos);
+        $equipamento->update($valores + ['data_atualizacao_condicao' => $linha['data_atualizacao']]);
         $detalhe['status_' . $tipo] = 'atualizado';
-        $detalhe['motivo_' . $tipo] = 'Condição atualizada.';
+        $detalhe['motivo_' . $tipo] = count($valores) === ($rodeiro ? 3 : 1)
+            ? 'Condição atualizada.'
+            : 'Condição atualizada; campos vazios mantidos.';
         $resultado[$rodeiro ? 'rodeiros_atualizados' : 'motores_atualizados']++;
     }
 

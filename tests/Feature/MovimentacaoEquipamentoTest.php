@@ -155,6 +155,22 @@ class MovimentacaoEquipamentoTest extends TestCase
         $this->assertDatabaseHas('rodeiros', ['id' => $novo->id, 'status' => 'estoque']);
     }
 
+    /** Data futura é recusada com mensagem em português ("hoje", não "today"). */
+    public function test_data_futura_recusada_com_mensagem_traduzida(): void
+    {
+        ['eixo' => $eixo, 'rodeiro' => $antigo] = $this->prepararEixo();
+        Rodeiro::create(['numero_serie' => 'RD-ESTOQUE', 'status' => 'estoque']);
+
+        $this->actingAs(User::factory()->create(['perfil' => 'tecnico']))->post(route('equipamentos.movimentacao.store', [
+            'eixo' => $eixo, 'tipo' => 'rodeiro',
+        ]), [
+            'numero_serie_saida' => $antigo->numero_serie,
+            'numero_serie_entrada' => 'RD-ESTOQUE',
+            'data_movimentacao' => now()->addDay()->format('Y-m-d'),
+            'motivo_retirada_id' => MotivoRetirada::where('codigo', 'ROD005')->value('id'),
+        ])->assertSessionHasErrors(['data_movimentacao' => 'O campo data da substituição deve ser uma data anterior ou igual a hoje.']);
+    }
+
     /** Não aceita data anterior à instalação inicial. */
     public function test_impede_data_de_retirada_anterior_a_instalacao(): void
     {

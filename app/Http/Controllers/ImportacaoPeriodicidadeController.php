@@ -74,10 +74,14 @@ class ImportacaoPeriodicidadeController extends Controller
      * A autorização continua protegida pelo middleware da rota e pelo token
      * específico da sessão, sem aceitar nome de arquivo pela URL.
      */
-    public function exportar(Request $request): StreamedResponse
+    public function exportar(Request $request): StreamedResponse|RedirectResponse
     {
         $relatorio = $this->relatorioDaSessao($request);
-        abort_unless($relatorio, 404, 'Relatório indisponível ou expirado.');
+        // Sem importação na sessão (ou cache expirado): volta à tela com aviso, em vez de 404.
+        if (!$relatorio) {
+            return redirect()->route('importacoes.periodicidade.create')
+                ->with('aviso', 'O relatório da importação não está disponível: ele expira com a sessão. Faça uma nova importação para gerá-lo.');
+        }
 
         return response()->streamDownload(function () use ($relatorio): void {
             $saida = fopen('php://output', 'wb');
